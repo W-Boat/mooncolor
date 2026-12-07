@@ -291,6 +291,30 @@ check("optional-real-quickpanel-row-insertion-disabling-and-no-stat-reads",funct
     O.set("critter_panel",false);body:updateView();assert(body:getSize().h==0)
     body:free()
 end)
+check("recommendation-closes-native-menu-before-open-on-next-tick",function()
+    local UI=require("ui/uimanager")
+    local Base=require("desktop.pages.home.base")
+    local registry=package.loaded["source.registry"]
+    local open,tick,list=Base.openBook,UI.nextTick,Catalog.listBooks
+    local queued,events=nil,{}
+    local ctx={plugin={},closePanel=function()events[#events+1]="close"end}
+    package.loaded["source.registry"]={current=function()return {id="local"}end}
+    Catalog.listBooks=function(scope)
+        assert(scope=="local")
+        return {{source_id="local",stable_id="test",title="推荐书籍"}}
+    end
+    Base.openBook=function(actual,book)
+        assert(actual==ctx and book.stable_id=="test")
+        events[#events+1]="open"
+    end
+    UI.nextTick=function(_,fn)queued=fn end
+    local controller=require("moonflow_home.library").controller(ctx)
+    assert(not controller.open("unknown") and not queued)
+    assert(controller.open(controller.next().fp) and #events==1 and events[1]=="close")
+    queued();assert(events[2]=="open")
+    Base.openBook,UI.nextTick,Catalog.listBooks=open,tick,list
+    package.loaded["source.registry"]=registry
+end)
 check("session-close-reads-moon-title-pauses-sleep-and-credits-deadline",function()
     local Session=require("moonflow_home.session")
     local clock=os.time;local at=clock();local tick=at

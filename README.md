@@ -1,6 +1,6 @@
 # moonflow
 
-月读的可选扩展，提供底栏、SimpleUI 像素读书伴侣和阅读热力图。当前版本 **3.3.0**。
+月读的可选扩展，提供底栏、SimpleUI 像素读书伴侣和阅读热力图。当前版本 **3.4.0**。
 
 ## 安装
 
@@ -14,12 +14,12 @@
 
 月读设置页可直接选择角色、称呼、像素或圆滑气泡、装饰排序、台词来源和话题、事件反应、首页和面板布局、主副文字字体与大小、阅读目标。
 
-自定义内容放在 KOReader 的设置目录下：
+自定义内容放在 KOReader 的 `.moon/moonflow/`，跟随月读的整库备份和恢复。升级时从旧的 `settings/moonflow/` 复制已有素材，保留旧文件和新目录中的同名文件。
 
-- `moonflow/critters/`。放单张 PNG/SVG，或放含 `neutral.png` / `neutral.svg` 的子目录，再按表情名加图。缺失表情回退到默认图。
-- `moonflow/critters/decor/`。PNG/SVG 默认落地，`wall` 和 `ceiling` 分别为墙面和顶悬。
-- `moonflow/critters/phrases.lua`。返回台词数组，例如 `return {{text="{name}，今天读了 {minutes} 分钟", mood="happy", period="evening"}}`。可填 `sub`、`min_streak`、`min_books`，支持 `{streak}`、`{books}`、`{pages}`、`{minutes}`、`{goal}`、`{weekday}`、`{name}`。仅自定义模式找不到匹配时会回退到通用内置台词。
-- `moonflow/quotes/*.lua`。返回 `{{q="引言", a="作者", b="书名"}}`，作者与书名可省略。
+- `critters/` 放单张 PNG/SVG，或放含 `neutral.png` / `neutral.svg` 的子目录，再按表情名加图。缺失表情回退到默认图。
+- `critters/decor/` 放饰品。PNG/SVG 默认落地，`wall` 和 `ceiling` 分别为墙面和顶悬。
+- `critters/phrases.lua` 返回台词数组，例如 `return {{text="{name}，今天读了 {minutes} 分钟", mood="happy", period="evening"}}`。可填 `sub`、`min_streak`、`min_books`，支持 `{streak}`、`{books}`、`{pages}`、`{minutes}`、`{goal}`、`{weekday}`、`{name}`。仅自定义模式找不到匹配时会回退到通用内置台词。
+- `quotes/*.lua` 返回 `{{q="引言", a="作者", b="书名"}}`，作者与书名可省略。
 
 ### AI 阅读联动
 
@@ -27,6 +27,8 @@
 
 ## 底栏与热力图
 
-桌面和阅读侧栏支持月读原样式、胶囊、短线、圆角色块、顶部短线、圆点、SimpleUI 通栏线和悬浮圆角。增强样式可隐藏文字和紧凑显示。可选的 SimpleUI 热力图含日历、星期时段和小时柱图，可选 4、8、12 或 26 周。月读原生热力图仍可添加。
+桌面和阅读侧栏支持月读原样式、胶囊、短线、圆角色块、顶部短线、圆点、SimpleUI 通栏线和悬浮圆角。增强样式可隐藏文字和紧凑显示。
+
+可选的 SimpleUI 热力图支持日历、星期时段和小时柱图。点按打开全屏详情，每次按 26 周翻阅历史，同时显示按天和星期 × 时段两张图。长按进入卡片设置，可调 6–26 周、50–100% 方格大小及图例；旧版保存的 4 周仍可显示。
 
 建议使用最新月读。源码、素材和授权见 [第三方说明](THIRD_PARTY.md)。

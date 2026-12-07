@@ -12,11 +12,6 @@ local function choose(title,values,get,set,changed)
     end
     return sheet(title,items)
 end
-local function numeric(title,key,min,max,changed)
-    return require("ui.themes.widgets.input"):new{title=title,fields={{text=tostring(O.get(key)),input_type="number"}},
-        validate=function(text)local n=tonumber(text);return n and n==math.floor(n)and n>=min and n<=max end,
-        callback=function(text)if O.set(key,tonumber(text))then changed()end end}:show()
-end
 local function decorationSide(side,changed)
     local ids=Settings.decorIds(side)
     local function show()
@@ -66,7 +61,7 @@ function M.sections(desktop,changed)
     end
     local function localChoice(title,key,values)return choice(title,values,function()return O.get(key)end,function(v)O.set(key,v)end)end
     local function number(title,key,min,max,suffix)
-        return action(title,nil,tostring(O.get(key))..(suffix or ""),function()numeric(title,key,min,max,changed)end)
+        return action(title,nil,tostring(O.get(key))..(suffix or ""),function()O.number(title,key,min,max,changed)end)
     end
     local sections={
         {title="伴侣 · 角色与气泡",rows={
@@ -146,7 +141,8 @@ function M.paths()
     require("ui.themes.widgets.sheet"):new{title="自定义素材",items={{widget=function(width)
         return require("ui.themes.widgets.text").box("body",
             "角色："..Assets.userDir().."\n装饰："..Assets.userDecorDir().."\n台词："..Assets.phrasesFile()
-            .."\n引言："..quotes.."/*.lua\n\nPNG / SVG；装饰子目录 wall、ceiling 分别为墙面和顶悬。完整文件格式见插件 README。",width,{max_lines=16})
+            .."\n引言："..quotes.."/*.lua\n\nPNG / SVG；装饰子目录 wall、ceiling 分别为墙面和顶悬。"
+            .." .moon/moonflow 目录随月读整库备份。完整文件格式见插件 README。",width,{max_lines=16})
     end}}}:show()
 end
 return M

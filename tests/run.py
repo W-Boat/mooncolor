@@ -47,7 +47,8 @@ local Settings=require("utils.settings")
 Settings.getSource=function(id)if id=="ext.mooncolor"then return {}end;assert(id=="ext.moonflow");return saved end
 Settings.saveSource=function(id)assert(id=="ext.moonflow");saves=saves+1 end
 package.loaded["utils.night"]={on=function()return test_night==true end}
-package.loaded["utils.paths"]={}
+package.loaded["utils.paths"]={root=function()return TEST_SETTINGS.."/.moon"end,
+    ensureDir=function(path)host_mkdir(path);return true end}
 package.loaded["libs/libkoreader-lfs"]={currentdir=function()return "/test"end,
     attributes=function(path,key)return host_attr(path,key)end,
     dir=function(path)local list=host_list(path);local i=0;return function()i=i+1;return list[i]end end}
@@ -93,7 +94,7 @@ lua.execute((ROOT/'tests/home.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/companion.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/reading_ai.lua').read_text(encoding='utf-8'))
 results=[dict(x.items())for x in lua.globals().results.values()]
-report={'version':'3.3.0','passed':len(results),'moon_source':MOON.as_posix(),'koreader_layout_source':KOREADER.as_posix()if KOREADER.exists()else None,'cases':results,
+report={'version':lua.eval('Engine.VERSION'),'passed':len(results),'moon_source':MOON.as_posix(),'koreader_layout_source':KOREADER.as_posix()if KOREADER.exists()else None,'cases':results,
     'limitations':'Real Moon widgets with device/font/canvas stubs; no on-device timing or waveform measurements.'}
 (ROOT/'test-results.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(f'{len(results)} navigation and home integration checks passed')

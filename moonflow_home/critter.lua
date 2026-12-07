@@ -22,8 +22,16 @@ function Stage:paintTo(bb,x,y)
     self.dimen.x,self.dimen.y=x,y
     for i,widget in ipairs(self)do local p=self.positions[i];widget:paintTo(bb,x+p.x,y+p.y)end
 end
+function M:scale()
+    local screen=require("device").screen
+    local w,h=screen:getWidth(),screen:getHeight()
+    local scale=O.get(self.panel and "critter_panel_scale"or "critter_scale")/100
+    if w<=h then return scale end
+    local gap=Theme.px(14)
+    return scale*math.floor((w-3*gap)/2)/math.max(1,h-2*gap)
+end
 function M:heightRange()
-    return {height=Theme.px(104*O.get("critter_scale")/100)+(self.dialog_reserve or 0),min=Theme.px(52)}
+    return {height=Theme.px(104*self:scale())+(self.dialog_reserve or 0),min=Theme.px(52)}
 end
 function M:createWidget()
     Companion.live[self]=true
@@ -36,52 +44,82 @@ function M:createWidget()
     self.phrase=phrase
     local w,h=self.opts.width,self.opts.height
     local row_h=math.max(1,h-(self.dialog_reserve or 0))
-    local scale=O.get(self.panel and "critter_panel_scale"or "critter_scale")/100
+    local scale=self:scale()
     local side=O.get(self.panel and "critter_panel_side"or "critter_side")
     local align=O.get(self.panel and "critter_panel_align"or "critter_align")
-    local gap=Theme.px(6);local bubble_gap=Theme.px(12)
-    local petw=math.max(1,math.min(Theme.px(104*scale),math.floor(w*.45)))
-    local pet=require("moonflow_home.sprite").widget(Settings.pick(),phrase.mood or "neutral",petw,math.max(1,row_h-Theme.px(8)))
-    local psize=pet:getSize()
-    local budget=math.max(0,w-psize.w-math.min(w*.45,Theme.px(280*scale))-bubble_gap*2)
+    local gap=Theme.px(6*scale);local bubble_gap=Theme.px(12*scale)
+    local petw=math.max(1,math.floor(w*.45))
+    local sprite_h=math.max(1,math.min(row_h,Theme.px(104*scale)))
+    local Sprite=require("moonflow_home.sprite")
+    local neutral=Sprite.widget(f.critter_id,"neutral",petw,sprite_h)
+    local neutral_size=neutral:getSize()
+    local pet=neutral
+    local mood=phrase.mood or "neutral"
+    local unit=neutral.pixel or Theme.px(2)
+    local style=Settings.bubbleStyle()
+    local available=math.max(1,w-neutral_size.w-gap)
+    local target=Theme.px(280*scale)
+    local min_speech=math.min(available,math.max(math.min(target,math.floor(w*.4)),
+        require("moonflow_home.vendor.bubble").minWidth(Theme.scale()/100*scale,true,style,unit)))
+    local budget=available-min_speech
     local Assets=require("moonflow_home.vendor.assets")
+    if mood~="neutral"then
+        local character=Assets.get(f.critter_id)
+        if character and Assets.imagePath(character,mood)~=Assets.imagePath(character,"neutral")then
+            pet=Sprite.widget(f.critter_id,mood,neutral_size.w,sprite_h)
+            if neutral.free then neutral:free()end
+        end
+    end
+    local psize=pet:getSize()
     local catalog={};for _,entry in ipairs(Assets.decorList())do catalog[entry.id]=entry end
     local left,right={},{}
-    local function decorations(ids,out)
-        for _,id in ipairs(ids)do
-            local entry=catalog[id]
-            if entry and #out<2 and budget>Theme.px(12)then
-                local image=require("moonflow_home.sprite").file(entry.path,math.min(budget,Theme.px(52*scale)),math.max(1,row_h-Theme.px(12)),pet.pixel)
-                local size=image:getSize()
-                if size.w<=budget then
-                    out[#out+1]={widget=image,anchor=entry.anchor};budget=budget-size.w-gap
-                elseif image.free then image:free()end
-            end
+    local ids={left=Settings.decorIds("left"),right=Settings.decorIds("right")}
+    local decor_width,closed=0,{}
+    local function addDecoration(which,list,id)
+        local entry=catalog[id]
+        if not entry or closed[which] then return end
+        local spacing=#list==0 and which~=side and bubble_gap or gap
+        local room=budget-decor_width-spacing
+        if room<Theme.px(12)then closed[which]=true;return end
+        local image=Sprite.file(entry.path,math.min(room,Theme.px(52*scale)),sprite_h,neutral.pixel,entry.anchor=="floor")
+        local size=image:getSize()
+        if size.w>room then
+            if image.free then image:free()end
+            closed[which]=true
+            return
         end
+        list[#list+1]={widget=image,anchor=entry.anchor,spacing=spacing}
+        decor_width=decor_width+size.w+spacing
     end
-    decorations(Settings.decorIds("left"),left);decorations(Settings.decorIds("right"),right)
-    local decor_width=0
-    for _,list in ipairs{left,right}do for _,d in ipairs(list)do decor_width=decor_width+d.widget:getSize().w+gap end end
-    local speechw=math.max(1,math.min(Theme.px(280*scale),w-psize.w-decor_width-bubble_gap))
-    local bubble=require("moonflow_home.bubble"):new{width=speechw,height=math.max(1,math.min(row_h,Theme.px(104*scale))),
-        text=phrase.text,detail=phrase.sub,side=side,style=Settings.bubbleStyle(),unit=pet.pixel or Theme.px(2),scale=Theme.scale()/100*scale}
+    for rank=1,Settings.DECOR_PER_SIDE do
+        addDecoration("left",left,ids.left[#ids.left+1-rank])
+        addDecoration("right",right,ids.right[rank])
+    end
+    local speechw=math.max(1,math.min(target,available-decor_width))
+    local bubble=require("moonflow_home.bubble"):new{width=speechw,height=sprite_h,
+        text=phrase.text,detail=phrase.sub,side=side,style=style,unit=unit,scale=Theme.scale()/100*scale}
     self.bubble=bubble
     bubble.suppress=self.conversation_open
-    local total=psize.w+speechw+bubble_gap+decor_width
+    local total=neutral_size.w+speechw+gap+decor_width
     local x=align=="left"and 0 or(align=="right"and w-total or math.floor((w-total)/2))
     local stage=Stage:new{width=w,height=h}
-    local function addDecor(list)
-        for _,d in ipairs(list)do
-            local size=d.widget:getSize();local y=d.anchor=="ceiling"and 0 or(d.anchor=="wall"and math.floor((row_h-size.h)/2)or row_h-size.h)
-            stage:add(d.widget,x,y);x=x+size.w+gap
-        end
+    local function placeDecor(d,before)
+        local size=d.widget:getSize()
+        local y=d.anchor=="ceiling"and 0 or(d.anchor=="wall"and math.floor((row_h-size.h)/2)or row_h-size.h)
+        if not before then x=x+d.spacing end
+        stage:add(d.widget,x,y);x=x+size.w
+        if before then x=x+d.spacing end
     end
-    addDecor(left)
+    for i=#left,1,-1 do placeDecor(left[i],true)end
     local pet_position
-    local function addPet()pet_position={x=x,y=row_h-psize.h,w=psize.w,h=psize.h};stage:add(pet,x,row_h-psize.h);x=x+psize.w end
+    local function addPet()
+        local px=x+math.floor((neutral_size.w-psize.w)/2)
+        pet_position={x=px,y=row_h-psize.h,w=psize.w,h=psize.h}
+        stage:add(pet,px,pet_position.y);x=x+neutral_size.w
+    end
     local function addBubble()stage:add(bubble,x,math.floor((row_h-bubble:getSize().h)/2));x=x+speechw end
-    if side=="left"then addPet();x=x+bubble_gap;addBubble()else addBubble();x=x+bubble_gap;addPet()end
-    addDecor(right)
+    if side=="left"then addPet();x=x+gap;addBubble()else addBubble();x=x+gap;addPet()end
+    for _,d in ipairs(right)do placeDecor(d,false)end
     local paint=stage.paintTo
     function stage:paintTo(bb,px,py)
         paint(self,bb,px,py)

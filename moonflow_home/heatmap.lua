@@ -36,11 +36,17 @@ function M:createWidget()
     local data=self.collected or Data.collect(self.ctx,weeks,mode~="calendar");self.collected=nil
     self.key,self.day=Data.signature(data),data.day
     self.mode,self.weeks=mode,weeks
-    local t=Theme.current();local w,h=self.opts.width,self.opts.height
+    local w,h=self.opts.width,self.opts.height
+    local heading=string.format("最近 %d 周 · %d 分钟",weeks,math.floor(data.total/60))
+    local plot=M.plot(data,mode,w,h,heading)
+    return Tap.wrap(Center:new{dimen=Geom:new{w=w,h=h},plot},
+        function()require("moonflow_home.heatmap_detail").open(self.ctx)end,function()self:showSettings()end)
+end
+function M.plot(data,mode,w,h,heading,detail)
+    local t=Theme.current()
     local plot=Plot:new{width=w,height=h}
     local lh=Text.line("caption","0"):getSize().h;local gap=math.max(1,Theme.px(2))
-    local heading=data.error and "统计暂不可用"or string.format("最近 %d 周 · %d 分钟",weeks,math.floor(data.total/60))
-    plot:label(heading,0,0,w)
+    plot:label(data.error and "统计暂不可用"or heading,0,0,w)
     local top=lh+gap*3;local bottom=Options.get("heatmap_legend")and lh+gap*3 or lh
     local available=math.max(7,h-top-bottom-lh-gap*2)
     local colors={[0]=t.color.page}
@@ -50,6 +56,7 @@ function M:createWidget()
         local border=size>=4 and 1 or 0
         plot:rect(x+border,y+border,size-2*border,size-2*border,colors[level])
     end
+    local foot_y=math.max(top,h-lh)
     if mode=="calendar"or mode=="hours"then
         local columns,count
         if mode=="calendar"then columns,count=HW.buildRangeGrid(data.daily,data.start,data.today)
@@ -60,10 +67,12 @@ function M:createWidget()
             end
         end
         local gutter=math.min(Theme.px(28),math.floor(w*.13))
-        local size=math.max(1,math.min(Theme.px(24),math.floor((w-gutter-gap*(count-1))/count),math.floor((available-gap*6)/7)))
+        local max_cell=math.min(Theme.px(24),math.floor((w-gutter-gap*(count-1))/count),math.floor((available-gap*6)/7))
+        local size=math.max(1,math.floor(max_cell*Options.get("heatmap_scale")/100))
         -- At very narrow widths shrink gaps too, keeping every cell in bounds.
         local stride=size+gap
         if gutter+(count-1)*stride+size>w then gap=0;stride=size;gutter=math.max(0,w-count*size)end
+        if detail then foot_y=math.min(foot_y,top+lh+gap+7*stride+Theme.px(8))end
         local peak=0;for _,col in ipairs(columns)do for _,d in ipairs(col)do if d.in_range then peak=math.max(peak,d.seconds)end end end
         local last_label=-10000
         for column,col in ipairs(columns)do
@@ -91,28 +100,36 @@ function M:createWidget()
             if hour%6==0 then plot:label(tostring(hour),left,top+chart_h+gap,math.min(Theme.px(28),w-left))end
         end
     end
-    local foot_y=math.max(top,h-lh)
     local legend=Options.get("heatmap_legend")and w>=Theme.px(220)
     local size=math.max(3,math.min(Theme.px(12),lh-2))
     local label_width=legend and w-5*(size+gap)-Theme.px(50)or w
-    plot:label(mode=="calendar"and "每天阅读时长"or "可定位到小时的会话记录",0,foot_y,label_width)
+    local caption=mode=="calendar"and "每天阅读时长"or "可定位到小时的会话记录"
+    if mode~="calendar"and data.hours_error then caption="此月读版本没有分时汇总"end
+    plot:label(caption,0,foot_y,label_width)
     if legend then
         local x=w-5*(size+gap)-Theme.px(24)
         plot:label("少",x-Theme.px(22),foot_y,Theme.px(20))
         for level=0,4 do cell(x+level*(size+gap),foot_y+1,size,level)end
         plot:label("多",w-Theme.px(20),foot_y,Theme.px(20))
     end
-    return Tap.wrap(Center:new{dimen=Geom:new{w=w,h=h},plot},function()self:showSettings()end)
+    return plot
 end
-function M:showSettings()
-    local function changed()Data.invalidate(self.ctx);if self.slot then self:refresh()end end
+function M.settings(changed)
     require("ui.themes.widgets.sheet"):new{title="阅读热力图 · SimpleUI",items={
         {text="热力图样式",callback=function()Options.choose("热力图样式","heatmap_mode",Options.modes,changed)end},
-        {text="显示周数",callback=function()Options.choose("显示周数","heatmap_weeks",{{4,"4 周"},{8,"8 周"},{12,"12 周"},{26,"26 周"}},changed)end},
+        {text="显示周数 · "..Options.get("heatmap_weeks"),callback=function()
+            Options.number("显示周数（6–26）","heatmap_weeks",6,26,changed)
+        end},
+        {text="方格大小 · "..Options.get("heatmap_scale").."%",callback=function()
+            Options.number("方格大小（50–100%）","heatmap_scale",50,100,changed)
+        end},
         {text=(Options.get("heatmap_legend")and "✓ "or "").."显示图例",callback=function()
-            Options.set("heatmap_legend",not Options.get("heatmap_legend"));changed()
+            if Options.set("heatmap_legend",not Options.get("heatmap_legend"))and changed then changed()end
         end},
     }}:show()
+end
+function M:showSettings()
+    M.settings(function()Data.invalidate(self.ctx);if self.slot then self:refresh()end end)
 end
 function M:onActivate()
     if self.slot and(self.pending or self.day~=os.date("%Y-%m-%d"))then

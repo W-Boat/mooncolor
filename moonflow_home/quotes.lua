@@ -1,7 +1,7 @@
 -- Data-only quote files; no network or SimpleUI runtime dependency.
 local M={}
 function M.directory()
-    return require("datastorage"):getSettingsDir().."/moonflow/quotes"
+    return require("moonflow_home.paths").userRoot().."/quotes"
 end
 function M.customQuotes()
     local lfs=require("libs/libkoreader-lfs");local dir=M.directory();local quotes={}

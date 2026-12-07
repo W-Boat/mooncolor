@@ -38,8 +38,7 @@ local function entries(desktop)
                     callback=function()require("moonflow_home.critter"):new():showSettings(desktop)end}end,
                 function(width)return row{width=width,title="阅读热力图 · SimpleUI",subtitle="首页编辑 → 添加组件 → 统计；保留月读原生热力图",
                     callback=function()
-                        local O=require("moonflow_home.options")
-                        O.choose("热力图样式","heatmap_mode",O.modes,function()Engine.refresh(desktop)end)
+                        require("moonflow_home.heatmap").settings(function()Engine.refresh(desktop)end)
                     end}end,
             }}}
             for _,section in ipairs(require("moonflow_home.menu").sections(desktop))do sections[#sections+1]=section end

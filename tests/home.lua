@@ -108,9 +108,117 @@ check("sprite-integer-cache-is-bounded-and-never-decodes-in-paint",function()
     local before=sprite_decodes;Sprite.widget("hazel","happy",110,130):paintTo(Kit.canvas(),0,0)
     assert(sprite_decodes==before)
 end)
+check("ground-shadow-uses-opaque-foot-and-caches-cropped-sprite",function()
+    local Sprite=require("moonflow_home.sprite")
+    local render=package.loaded["ui/renderimage"]
+    local ffi=require("ffi")
+    local new,kind=BB.new,BB.TYPE_BBRGB32
+    BB.TYPE_BBRGB32=5
+    local bytes=ffi.new("uint8_t[?]",8*10*4)
+    for y=0,6 do
+        for x=3,4 do bytes[y*32+x*4+3]=255 end
+    end
+    local cropped,freed=0,0
+    local function bitmap(w,h)
+        return {data=bytes,stride=32,getWidth=function()return w end,getHeight=function()return h end,
+            getType=function()return 5 end,free=function()freed=freed+1 end,
+            scale=function(_,sw,sh)return bitmap(sw,sh)end}
+    end
+    BB.new=function(w,h)
+        assert(w==8 and h==7)
+        local bb=bitmap(w,h)
+        bb.blitFrom=function()cropped=cropped+1 end
+        return bb
+    end
+    package.loaded["ui/renderimage"]={renderImageFile=function()return bitmap(8,10)end}
+    local sprite=Sprite.file("footprint-fixture.png",16,20,nil,true)
+    assert(sprite:getSize().h==16 and sprite[1]:getSize().h==14)
+    assert(#sprite.shadow==3 and #Kit.canvas().ops==0)
+    assert(sprite.shadow[2].x==2 and sprite.shadow[2].w==12)
+    sprite:paintTo(Kit.canvas(),0,0)
+    assert(Sprite.file("footprint-fixture.png",16,20,nil,true):getSize().h==16 and cropped==1 and freed==2)
+    package.loaded["ui/renderimage"],BB.new,BB.TYPE_BBRGB32=render,new,kind
+    Sprite.clear()
+end)
 local Critter=require("moonflow_home.critter")
 local Heatmap=require("moonflow_home.heatmap")
 local UI=require("ui/uimanager")
+check("history-uses-native-hour-buckets-and-pages-without-requery",function()
+    local db=package.loaded["book.stats_db"]
+    local old_hourly=db.hourlyBySource
+    local count=0
+    local recent="2026-12-07"
+    local older="2026-06-08"
+    local now=os.time{year=2026,month=12,day=7,hour=13}
+    db.hourlyBySource=function(scope)
+        count=count+1
+        assert(scope=="local")
+        return {[recent]={[3]=120},[older]={[4]=60}}
+    end
+    local ctx={source={id="local"},stats_memo={scope_key="local",daily={
+        {ymd=recent,seconds=120},{ymd=older,seconds=60},{ymd="2026-12-08",seconds=999},
+    }}}
+    local history=Data.history(ctx,now)
+    local first=Data.historyPage(history,0)
+    local second=Data.historyPage(history,1)
+    assert(first.total==120 and first.has_older and first.weekdays[1][3]==120)
+    assert(first.finish>now and first.start==second.finish)
+    assert(second.total==60 and not second.has_older and second.weekdays[1][4]==60)
+    assert(count==1 and not first.error and not second.error)
+    db.hourlyBySource=old_hourly
+end)
+check("fullscreen-heatmap-in-both-orientations-and-cancel-before-fetch",function()
+    local Detail=require("moonflow_home.heatmap_detail")
+    local ctx={source={id="local"},stats_memo={scope_key="local",daily={
+        {ymd=today,seconds=120},{ymd="2000-01-01",seconds=60},
+    }}}
+    local width,height=Kit.SCREEN_W,Kit.SCREEN_H
+    for _,landscape in ipairs{false,true}do
+        Kit.SCREEN_W,Kit.SCREEN_H=landscape and height or width,landscape and width or height
+        local detail=Detail.open(ctx)
+        assert(detail.data and detail.data.has_older and detail.data.total==120)
+        assert(detail[1]:getSize().h==Kit.SCREEN_H and detail[1]:getSize().w==Kit.SCREEN_W)
+        for _,plot in ipairs(test_find(detail,function(w)return w.rects end))do
+            for _,r in ipairs(plot.rects)do assert(r.x>=0 and r.y>=0 and r.x+r.w<=plot.width and r.y+r.h<=plot.height)end
+        end
+        detail:paintTo(Kit.canvas(),0,0)
+        detail:turn(1);assert(detail.page==1 and detail.data.total==0)
+        detail:turn(-1);assert(detail.page==0 and detail.data.total==120)
+        detail:close();assert(detail.closed and not detail.snapshot)
+    end
+    Kit.SCREEN_W,Kit.SCREEN_H=width,height
+    local tick=UI.nextTick
+    local load
+    UI.nextTick=function(_,fn)load=fn end
+    local detail=Detail.open(ctx)
+    detail:close();load()
+    UI.nextTick=tick
+    assert(not detail.snapshot)
+end)
+check("custom-asset-migration-is-included-in-moon-backup-and-keeps-new-files",function()
+    local paths=require("moonflow_home.paths")
+    paths._user_root=nil
+    local util=require("util")
+    local legacy=TEST_SETTINGS.."/moonflow"
+    local target=TEST_SETTINGS.."/.moon/moonflow"
+    local function put(path,value)local file=assert(io.open(path,"wb"));file:write(value);file:close()end
+    local function get(path)local file=assert(io.open(path,"rb"));local value=file:read("*a");file:close();return value end
+    util.makePath(legacy.."/critters/decor/wall")
+    util.makePath(legacy.."/quotes")
+    util.makePath(target.."/critters")
+    put(legacy.."/critters/decor/wall/old.png","wall");put(legacy.."/quotes/old.lua","quotes")
+    put(legacy.."/critters/phrases.lua","old");put(target.."/critters/phrases.lua","new")
+    assert(paths.userRoot()==target and saved.moonflow_assets_in_backup)
+    assert(get(target.."/critters/decor/wall/old.png")=="wall"and get(target.."/quotes/old.lua")=="quotes")
+    assert(get(target.."/critters/phrases.lua")=="new"and get(legacy.."/critters/phrases.lua")=="old")
+    local ok,backup=pcall(require,"features.remote.backup")
+    if ok then assert(not backup.skip("moonflow/critters/phrases.lua")and not backup.skip("moonflow/quotes/old.lua"))end
+    os.remove(target.."/critters/decor/wall/old.png")
+    paths._user_root=nil;assert(paths.userRoot()==target)
+    local lfs=require("libs/libkoreader-lfs")
+    assert(not lfs.attributes(target.."/critters/decor/wall/old.png","mode"))
+    os.remove(target.."/critters/phrases.lua")
+end)
 check("companion-lifecycle-no-idle-query-no-timer-no-repeat-writes",function()
     local ctx={source={id="local"},desktop={}}
     local c=Critter:new();c:build(ctx,{width=600,height=148});c:activate()

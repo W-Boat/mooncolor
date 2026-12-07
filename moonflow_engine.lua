@@ -1,5 +1,5 @@
 -- Small extension runtime. Theme and color rendering belong to Moon itself.
-local Engine={ID="ext.moonflow",VERSION="3.3.0",installed=false,coverage={}}
+local Engine={ID="ext.moonflow",VERSION="3.4.0",installed=false,coverage={}}
 local defaults={enabled=true,navbar_style="pill",navbar_labels=true,navbar_compact=false,
     sidebar_style="pill",sidebar_labels=true,sidebar_compact=false}
 local styles={native=true,pill=true,line=true,tonal=true,top=true,dot=true,simpleui=true,floating=true}
@@ -35,6 +35,7 @@ function Engine.install()
         Settings=require("utils.settings")
         assert(type(Settings.getSource)=="function"and type(Settings.saveSource)=="function","请更新月读")
         require("moonflow_migrate").run()
+        require("moonflow_home.paths").userRoot()
         require("moonflow_nav").install(Engine,assign)
         require("moonflow_home.panel").attach(require("moonflow_home.options").get("critter_panel"))
     end)

@@ -13,11 +13,10 @@
 -- ones hung on the wall (centred vertically) and ceiling/ the ones that hang
 -- from the top. Both kinds come from two places:
 --   * the plugin: moonflow_home/assets/ (critters) and moonflow_home/decor/
---   * the user folder, <settings>/moonflow/critters/ (critters) and its
+--   * the user folder, .moon/moonflow/critters/ (critters) and its
 --     decor/ subfolder, which survive plugin updates and win when a name
 --     exists in both
 
-local DataStorage = require("datastorage")
 local lfs         = require("libs/libkoreader-lfs")
 local util        = require("util")
 
@@ -41,7 +40,7 @@ local BUNDLED_DIR       = PluginPaths.getPluginDir() .. "moonflow_home/assets"
 local BUNDLED_DECOR_DIR = PluginPaths.getPluginDir() .. "moonflow_home/" .. DECOR_DIR_NAME
 
 function Assets.userDir()
-    return DataStorage:getSettingsDir() .. "/moonflow/critters"
+    return PluginPaths.userRoot() .. "/critters"
 end
 
 --- Folder of the user's decorations.

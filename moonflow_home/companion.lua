@@ -94,7 +94,7 @@ function M.talk(owner)
         return require("moonflow_home.vendor.talk").open{
             owner=owner,
             anchor=anchor,critter_rect=owner.critter_rect,unit=owner.bubble and owner.bubble.unit or require("ui.themes").px(2),
-            scale=require("ui.themes").scale()/100*require("moonflow_home.options").get(owner.panel and "critter_panel_scale"or "critter_scale")/100,
+            scale=owner.bubble and owner.bubble.scale or require("ui.themes").scale()/100,
             facts=facts,side=owner.panel and require("moonflow_home.options").get("critter_panel_side")or require("moonflow_home.options").get("critter_side"),
             style=Settings.bubbleStyle(),faces={message=require("moonflow_home.fonts").face(false),message_bold=require("moonflow_home.options").get("critter_text_bold"),answer=require("moonflow_home.fonts").face(false)},
             library=require("moonflow_home.library").controller(owner.ctx),

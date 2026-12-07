@@ -1,10 +1,64 @@
 -- SimpleUI integer pixel-art scaling, adapted to a bounded Moon bitmap cache.
 local M={cache={},order={},bytes=0}
 local LIMIT,MAX_BYTES=12,2*1024*1024
+local BB=require("ffi/blitbuffer")
+local ffi=require("ffi")
+
+-- Work in source pixels, before expanding a small PNG for the display.
+local function footprint(bb,w,h)
+    local kind=bb.getType and bb:getType()
+    local step
+    if kind and kind==BB.TYPE_BB8A then step=2
+    elseif kind and kind==BB.TYPE_BBRGB32 then step=4 end
+    if not step then return h,0,w end
+    local pixels=ffi.cast("const uint8_t *",bb.data)
+    local visible,left,right
+    for y=h-1,0,-1 do
+        local row=pixels+y*bb.stride+step-1
+        for x=0,w-1 do
+            if row[x*step]>0 then
+                visible=visible or y+1
+                left=math.min(left or x,x)
+                right=math.max(right or x+1,x+1)
+            end
+        end
+        if visible and y<=visible-2 then break end
+    end
+    return visible or h,left or 0,right or 0
+end
+
+local Ground=require("ui/widget/container/widgetcontainer"):extend{}
+function Ground:paintTo(bb,x,y)
+    self.dimen.x,self.dimen.y=x,y
+    for _,r in ipairs(self.shadow)do
+        self.paint.rect(bb,x+r.x,y+r.y,r.w,r.h,self.color)
+    end
+    self[1]:paintTo(bb,x,y)
+end
+
+local function ground(image,entry,box_h)
+    local Theme=require("ui.themes")
+    local unit=entry.pixel or math.max(1,Theme.px(2))
+    local height=math.min(box_h,entry.h+unit)
+    local l=math.max(0,entry.base_l-2*unit)
+    local r=math.min(entry.w,entry.base_r+2*unit)
+    local shadow={}
+    if entry.base_r>entry.base_l and r-l>=unit*2 then
+        for row=0,2 do
+            local inset=row==1 and 0 or math.floor((r-l)/unit*.125+.5)*unit
+            local y=math.max(0,height-(3-row)*unit)
+            shadow[#shadow+1]={x=l+inset,y=y,w=r-l-2*inset,h=math.min(unit,height-y)}
+        end
+    end
+    local color=Theme.current().color
+    return Ground:new{dimen=require("ui/geometry"):new{w=entry.w,h=height},
+        shadow=shadow,paint=require("moonflow_home.paint"),color=Theme.mix(color.page,color.ink,.22),
+        pixel=entry.pixel,image}
+end
 function M.clear()
     M.cache,M.order,M.bytes={},{},0 -- live widgets retain their own BB references
 end
-function M.file(file,w,h,max_pixel)
+function M.file(file,w,h,max_pixel,shadow)
     w,h=math.max(1,math.floor(w)),math.max(1,math.floor(h))
     local stamp=require("libs/libkoreader-lfs").attributes(file,"modification")or 0
     local key=table.concat({file,stamp,w,h,max_pixel or ""},":")
@@ -25,8 +79,17 @@ function M.file(file,w,h,max_pixel)
                 local k=math.max(1,math.min(math.floor(factor),max_pixel or math.huge))
                 nw,nh,entry.pixel=iw*k,ih*k,k
             else nw,nh=math.max(1,math.floor(iw*factor)),math.max(1,math.floor(ih*factor))end
-            if nw~=iw or nh~=ih then local scaled=bb:scale(nw,nh);bb:free();bb=scaled end
+            local visible,left,right=footprint(bb,iw,ih)
+            if visible<ih then
+                local cropped=BB.new(iw,visible,bb:getType())
+                cropped:blitFrom(bb,0,0,0,0,iw,visible)
+                bb:free();bb=cropped
+                nh=math.max(1,math.floor(nh*visible/ih+.5))
+            end
+            if nw~=iw or nh~=visible then local scaled=bb:scale(nw,nh);bb:free();bb=scaled end
             entry.bb,entry.w,entry.h,entry.straight=bb,nw,nh,straight
+            entry.base_l=math.floor(left*nw/iw)
+            entry.base_r=math.ceil(right*nw/iw)
             entry.bytes=nw*nh*4
         end)
         if not ok then entry={bytes=0}end
@@ -41,12 +104,12 @@ function M.file(file,w,h,max_pixel)
         width=entry.w,height=entry.h,scale_factor=1,alpha=true,original_in_nightmode=true,
         _is_straight_alpha=entry.straight==true}
     image.pixel=entry.pixel
-    return image
+    return shadow and ground(image,entry,h)or image
 end
 function M.widget(character,mood,w,h)
     local Assets=require("moonflow_home.vendor.assets")
     local entry=Assets.get(character)
     if not entry then return require("ui.themes.widgets.text").line("title","♡")end
-    return M.file(Assets.imagePath(entry,mood),w,h)
+    return M.file(Assets.imagePath(entry,mood),w,h,nil,true)
 end
 return M

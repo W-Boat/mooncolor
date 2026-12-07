@@ -86,7 +86,7 @@ local function windowOptions(owner)
     return {owner=owner,anchor=owner.bubble and owner.bubble.anchor or{x=Theme.px(12),y=Theme.px(80),w=screen:getWidth()-Theme.px(24),h=Theme.px(120)},
         side=require("moonflow_home.options").get(owner.panel and "critter_panel_side"or "critter_side"),
         critter_rect=owner.critter_rect,style=require("moonflow_home.vendor.settings").bubbleStyle(),
-        unit=owner.bubble and owner.bubble.unit or Theme.px(2),scale=Theme.scale()/100,
+        unit=owner.bubble and owner.bubble.unit or Theme.px(2),scale=owner.bubble and owner.bubble.scale or Theme.scale()/100,
         faces={message=require("moonflow_home.fonts").face(false),message_bold=require("moonflow_home.options").get("critter_text_bold")}}
 end
 function M.show(owner,data)

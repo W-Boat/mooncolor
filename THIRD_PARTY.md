@@ -27,7 +27,10 @@ Adapted parts:
   in `moonflow_home/vendor/heatmap.lua`. Batch rectangle rendering, weekday/month
   labels and the five-level legend are adapted in `moonflow_home/heatmap.lua`.
 - `modules/critter/sui_sprite.lua`: integer nearest-neighbour enlargement is
-  adapted in `moonflow_home/sprite.lua`, with a bounded bitmap cache.
+  adapted in `moonflow_home/sprite.lua`, with a bounded bitmap cache and
+  ground-shadow geometry derived from the lowest opaque pixels.
+- `modules/critter/sui_module_critter.lua`: nearest-first decoration ordering
+  and the landscape spread ratio are adapted in `moonflow_home/critter.lua`.
 - `screens/sui_bottombar.lua`: full-width and rounded floating bar layouts are
   adapted in `moonflow_nav.lua`, using Moon's tab callbacks and theme widgets.
 

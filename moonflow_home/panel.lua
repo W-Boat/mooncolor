@@ -8,31 +8,67 @@ function M.attach(load)
     local update=Body.updateView
     if type(update)~="function"then return end
     function Body:updateView(...)
+        if self._moonflow_slot then
+            self._moonflow_slot:free()
+            self._moonflow_slot=nil
+        end
         local result=update(self,...)
         if not O.get("critter_panel")or self.editing then return result end
         local Theme=require("ui.themes")
-        local h=Theme.px(104*O.get("critter_panel_scale")/100)
-        local old=self[1]:getSize()
-        if old.h+h>require("device").screen:getHeight()-Theme.px(100)then return result end
         local c=require("moonflow_home.critter"):new{panel=true}
-        c.facts=require("moonflow_home.facts").last or require("moonflow_home.facts").blank()
+        local h=c:heightRange().height
+        local group=self[1]
+        if group:getSize().h+h>require("device").screen:getHeight()-Theme.px(100)then return result end
+        local Facts=require("moonflow_home.facts")
+        c.facts=Facts.last or Facts.blank()
         local UI=package.loaded["apps/reader/readerui"]
         local FM=package.loaded["apps/filemanager/filemanager"]
         local ui=UI and UI.instance or(FM and FM.instance)
         local owner=ui and(ui.book or ui.moon)
         local ctx={desktop=owner and owner.desktop,plugin=owner}
         if ctx.desktop then ctx.source=ctx.desktop.source end
+        local session=package.loaded["reader.session"]
+        local reading=session and session.current and session.current()
+        local identity=reading and reading.identity
+        if identity and identity.source_id then
+            ctx.source=identity.source or {id=identity.source_id}
+        end
+        if identity and identity.book and reading.fraction then
+            local now=os.time()
+            local book=require("moonflow_home.vendor.book").facts(
+                identity.book.title or identity.stable_id,reading.fraction,now,now)
+            if book then
+                local facts={}
+                for key,value in pairs(c.facts)do facts[key]=value end
+                facts.book=book
+                c.facts=facts
+            end
+        end
+        local parent=self.show_parent
+        if parent then
+            ctx.closePanel=function()
+                local menu=parent.closeMenu and parent or parent[1]
+                if menu and type(menu.closeMenu)=="function"then menu:closeMenu()end
+            end
+        end
         local slot=c:build(ctx,{width=self.width,height=h})
-        c.desktop=self.show_parent
         -- No stats request, no activation work. Live instance follows chat replies.
         c.active=true
         local free=slot.free
         function slot:free(...)
+            if not c.active then return end
             c.active=false;c:onDestroy()
             if free then return free(self,...)end
         end
-        self[1][#self[1]+1]=slot;self[1]:resetLayout()
-        self.dimen.h=self[1]:getSize().h
+        function slot:onCloseWidget()self:free()end
+        -- Reader places it below the book header. Desktop keeps actions above the
+        -- companion and the lighting controls below it.
+        local sliders=#(self.sliders or {})
+        local index=self.header and 3 or (sliders==0 and #group+1 or #group-sliders)
+        table.insert(group,index,slot)
+        self._moonflow_slot=slot
+        group:resetLayout()
+        self.dimen.h=group:getSize().h
         return result
     end
     M.body=Body
