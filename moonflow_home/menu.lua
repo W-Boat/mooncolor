@@ -128,7 +128,7 @@ function M.sections(desktop,changed)
         end),
         boolean("回到首页时生成读书提问",function()return O.get("critter_ai_auto")end,function(v)O.set("critter_ai_auto",v)end),
         function(width)
-            local explanation=_("使用月读「智能」的 AI 服务。自动提问每天最多一次，只发送短段已读内容和最近两章摘要。")
+            local explanation=_("AI 每批生成 10 条问题。用完先显示内置对话，再补充题库。自动模式每天最多发起一次生成。")
             if Row.note then return Row.note(width,explanation) end
             return require("ui.themes.widgets.text").box("caption",explanation,width)
         end,

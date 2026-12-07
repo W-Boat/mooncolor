@@ -180,7 +180,9 @@ local function layout(opts)
     l.paint_tail = l.opener and tailPainter(l, opts, reach, left, left + shape_w) or nil
 
     -- "?" at the top right of the critter.
-    if opts.critter_rect and opts.critter_rect.y >= 0 then
+    -- The companion artwork can already contain punctuation. Do not add a
+    -- second mark over an installed companion's sprite.
+    if not opts.owner and opts.critter_rect and opts.critter_rect.y >= 0 then
         local glyph = Shapes.glyph("question", math.max(1, unit))
         l.mark = { glyph = glyph, x = opts.critter_rect.x + opts.critter_rect.w - glyph.w, y = opts.critter_rect.y }
     end

@@ -80,8 +80,8 @@ function M.phrase(facts,force)
         return phrase
     end)
 end
-function M.talk(owner)
-    if M.ai_exchange and owner.phrase and owner.phrase.text==M.ai_exchange.opener then
+function M.talk(owner,builtin)
+    if not builtin and M.ai_exchange and owner.phrase and owner.phrase.text==M.ai_exchange.opener then
         return require("moonflow_home.reading_ai").show(owner,M.ai_exchange)
     end
     return Store.transaction(function()

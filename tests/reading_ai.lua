@@ -17,7 +17,7 @@ local configured=true
 package.loaded.ai={isConfigured=function()return configured end,
     priorSummaries=function(id,index,count)assert(id.stable_id=="ai-book"and index==4 and count==2);return "仅2至3章的摘要"end,
     jsonExtract=function(messages,opts,cb)
-        assert(opts.max_tokens==550 and opts.localize)
+        assert(opts.max_tokens==2400 and opts.localize)
         assert(messages[1].content:find("不推断后续剧情",1,true))
         request_count=request_count+1;pending=cb;return {cancel=function()cancelled=cancelled+1 end}
     end}
@@ -30,23 +30,27 @@ check("ai-default-off-does-not-read-context-or-request",function()
     O.set("critter_ai",false);Reading.capture({},snapshot)
     assert(not Reading.snapshot and not Reading.request(c,false)and request_count==0)
 end)
-check("ai-reuses-moon-provider-read-position-and-prior-summaries",function()
+check("ai-reuses-moon-context-and-refills-only-after-ten-questions",function()
     O.set("critter_ai",true);Reading.capture({},snapshot)
     assert(Reading.snapshot.title=="月读真实书名"and Reading.snapshot.percent==45)
-    assert(Reading.request(c,false));assert(request_count==1 and Window.current)
+    assert(Reading.request(c,false));assert(request_count==1 and (Window.current or Window.fallback))
     assert(prompt.title=="月读真实书名"and prompt.current_page:find("已经相遇",1,true)and prompt.prior_chapter_summaries=="仅2至3章的摘要")
-    pending(payload)
-    assert(Window.current and Window.current.lay.opener)
-    assert(#Window.current.lay.rows==3)
-    Window.current.focus=1;Window.current:onTalkPress()
-    assert(Companion.shown.phrase.text==payload.options[1].reply)
-end)
-check("ai-unchanged-position-cache-and-single-passive-generation",function()
-    local before=request_count
-    assert(Reading.request(c,false));assert(request_count==before)
-    Window.close();assert(Reading.request(c,false,true));assert(request_count==before)
-    assert(Companion.ai_exchange and Companion.shown.phrase.text==payload.opener)
-    c:interact();assert(Window.current)
+    local batch={questions={}}
+    for i=1,10 do
+        batch.questions[i]={opener=payload.opener..i,mood=payload.mood,options=payload.options}
+    end
+    pending(batch)
+    for i=1,10 do
+        assert(Reading.request(c,true)and request_count==1)
+        local dialog=assert(Window.current)
+        assert(#dialog.lay.rows==3)
+        Window.close()
+    end
+    assert(Reading.request(c,true)and request_count==2)
+    local count=request_count
+    assert(not Reading.request(c,true)and request_count==count)
+    pending(batch)
+    assert(Reading.request(c,false)and request_count==count)
     Window.close()
 end)
 check("ai-daily-cap-survives-module-reload-and-cancellation-is-owner-scoped",function()
@@ -65,17 +69,21 @@ check("ai-daily-cap-survives-module-reload-and-cancellation-is-owner-scoped",fun
     assert(not second.ai_request)
     O.set("critter_ai_day","")
 end)
-check("ai-cancelled-popup-drops-late-response-and-hides-background-answers",function()
-    assert(Reading.request(c,true));local cb=pending;local before=cancelled
-    Window.current:onClose();assert(cancelled==before+1)
-    cb(payload);assert(not Window.current)
-    assert(Reading.request(c,true));cb=pending;c:onDeactivate();cb(payload);assert(not Window.current)
-end)
-check("ai-malformed-or-unconfigured-results-degrade-without-changing-phrase",function()
-    assert(not Reading.normalize({opener="bad",options={{text="only one",reply="x"}}}))
-    configured=false;local before=request_count;assert(not Reading.request(c,true)and request_count==before)
-    configured=true;c.active=true
-    assert(Reading.request(c,true));pending({unexpected=true});assert(not Window.current)
+check("ai-cancelled-owner-drops-late-batches-and-malformed-results-do-not-retry-immediately",function()
+    Reading.cache={};Reading.order={}
+    local before=cancelled
+    assert(Reading.request(c,true));local callback=pending
+    c:onDeactivate()
+    assert(cancelled==before+1 and not c.ai_request)
+    callback({questions={payload}});assert(not next(Reading.cache))
+    configured=false
+    local count=request_count
+    assert(not Reading.request(c,true)and request_count==count)
+    configured=true
+    assert(Reading.request(c,true));pending({unexpected=true})
+    count=request_count
+    assert(not Reading.request(c,true)and request_count==count)
+    Window.close()
     O.set("critter_ai",false);O.set("critter_ai_auto",false);c:destroy()
 end)
 check("anchored-original-popup-keeps-critter-and-bubble-coordinates",function()
@@ -85,7 +93,7 @@ check("anchored-original-popup-keeps-critter-and-bubble-coordinates",function()
     local anchor=c.bubble.anchor;assert(anchor and c.critter_rect and anchor.y>=200)
     c:interact();local window=Window.current
     assert(window.lay.bubble_y==anchor.y and window.lay.bubble_rect.x==anchor.x)
-    assert(window.lay.mark and window.lay.panel_y~=window.lay.bubble_y)
+    assert(not window.lay.mark and window.lay.panel_y~=window.lay.bubble_y)
     assert(not window.items and not window.title,"conversation must not be a Sheet")
     local Modal=require("ui.themes.widgets.modal")
     assert(window.paintTo==Modal.paintTo and window.handleEvent==Modal.handleEvent)
