@@ -23,7 +23,16 @@ end
 function M.choices()
     local choices={{"pixel","Geist Pixel（原版像素字体）"},{"system","月读界面字体"}}
     local ok,fonts=pcall(function()return require("fontlist"):getFontList()end)
-    if ok and type(fonts)=="table"then for _,file in ipairs(fonts)do choices[#choices+1]={file,file:match("([^/]+)$")or file}end end
+    if ok and type(fonts)=="table"then
+        local bundled=require("moonflow_home.paths").getPluginDir().."moonflow_home/fonts/GeistPixel-Regular.ttf"
+        local seen={}
+        for _,file in ipairs(fonts)do
+            if type(file)=="string"and file~=bundled and not seen[file]then
+                seen[file]=true
+                choices[#choices+1]={file,file:match("([^/]+)$")or file}
+            end
+        end
+    end
     return choices
 end
 return M

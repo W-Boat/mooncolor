@@ -89,11 +89,12 @@ function M.sections(desktop,changed)
             localChoice("整体对齐","critter_align",{{"left","左对齐"},{"center","居中"},{"right","右对齐"}}),
             number("整体缩放","critter_scale",50,200,"%"),
         }},
-        {title="伴侣 · 文字",rows={
-            localChoice("主文字体","critter_font",require("moonflow_home.fonts").choices),
+        {title="伴侣 · 发言字体",rows={
+            localChoice("发言字体","critter_font",require("moonflow_home.fonts").choices),
+            number("发言字号","critter_text_size",50,200,"%"),
+            boolean("发言加粗",function()return O.get("critter_text_bold")end,function(v)O.set("critter_text_bold",v)end),
             localChoice("副文字体","critter_detail_font",require("moonflow_home.fonts").choices),
-            number("主文大小","critter_text_size",50,200,"%"),number("副文大小","critter_detail_size",50,200,"%"),
-            boolean("主文加粗",function()return O.get("critter_text_bold")end,function(v)O.set("critter_text_bold",v)end),
+            number("副文大小","critter_detail_size",50,200,"%"),
             boolean("副文加粗",function()return O.get("critter_detail_bold")end,function(v)O.set("critter_detail_bold",v)end),
         }},
         {title="伴侣 · 阅读目标",rows={
@@ -115,7 +116,10 @@ function M.sections(desktop,changed)
     for _,cat in ipairs(require("moonflow_home.vendor.phrases").CATEGORIES)do local id=cat.id
         sections[3].rows[#sections[3].rows+1]=boolean(cat.label(),function()return Settings.categoryOn(id)end,function(v)Settings.setCategory(id,v)end)
     end
-    sections[#sections+1]={title="伴侣 · 月读 AI 阅读联动",rows={
+    sections[#sections+1]={title="伴侣 · 阅读副驾驶",rows={
+        action("打开阅读副驾驶","续读、摘录、目标和阅读工具",nil,function()
+            require("moonflow_home.copilot").open({desktop=desktop})
+        end),
         boolean("启用 AI 读书对话",function()return O.get("critter_ai")end,function(v)
             O.set("critter_ai",v)
             if not v then

@@ -124,6 +124,6 @@ function M.open(ctx,owner)
 end
 
 function M.actions()
-    return {{id="copilot",title=_("阅读副驾驶"),icon="auto_stories",scope="reader",run=function(ctx)M.open(ctx)end}}
+    return {{id="copilot",title=_("伴侣的阅读副驾驶"),icon="pets",scope="reader",run=function(ctx)M.open(ctx)end}}
 end
 return M

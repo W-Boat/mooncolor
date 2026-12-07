@@ -38,19 +38,17 @@ local function entries(desktop)
                 selectRow("sidebar_style","侧栏底栏样式",styles),
                 toggle("sidebar_compact","紧凑布局","仅影响阅读侧栏，不改变桌面尺寸"),
             }},{title="可选首页组件",rows={
-                function(width)return row{width=width,title=_("像素读书伴侣"),subtitle="首页编辑 → 添加组件 → 日常；默认不添加",
+                function(width)return row{width=width,title=_("像素读书伴侣"),icon="pets",kind="nav",
+                    subtitle=_("外观、发言字体、阅读目标与副驾驶"),
                     callback=function()require("moonflow_home.critter"):new():showSettings(desktop)end}end,
                 function(width)return row{width=width,title=_("阅读热力图 · SimpleUI"),subtitle="首页编辑 → 添加组件 → 统计；保留月读原生热力图",
                     callback=function()
                         require("moonflow_home.heatmap").settings(function()Engine.refresh(desktop)end)
                     end}end,
-            }},{title=_("阅读副驾驶"),rows={
-                function(width)return row{width=width,title=_("打开阅读副驾驶"),icon="auto_stories",
-                    callback=function()require("moonflow_home.copilot").open({desktop=desktop})end}end,
+            }},{title=_("版本与维护"),rows={
                 function(width)return row{width=width,title=_("插件管理与更新"),icon="system_update",status=Engine.VERSION,
                     callback=function()require("moonflow_home.market").open(desktop)end}end,
             }}}
-            for _,section in ipairs(require("moonflow_home.menu").sections(desktop))do sections[#sections+1]=section end
             return sections
         end}}}
 end

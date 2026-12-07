@@ -20,7 +20,9 @@ function M.open(opts)
         local items={}
         if opts.opener then
             items[1]={widget=function(width)
-                return require("ui.themes.widgets.text").box("body",opts.opener,width,{max_lines=4})
+                return require("ui.themes.widgets.text").box("body",opts.opener,width,{
+                    max_lines=4,face=opts.faces and opts.faces.message,bold=opts.faces and opts.faces.message_bold,
+                })
             end}
         end
         local function add(entry)

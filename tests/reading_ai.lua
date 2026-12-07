@@ -109,7 +109,9 @@ end)
 check("all-companion-options-are-native-moon-settings-rows",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
     local desktop={updateView=function()end}
-    local sections=desc.provides.features.setting.entries(desktop)[1].page.sections()
+    local root=desc.provides.features.setting.entries(desktop)[1].page.sections()
+    assert(#root==4)
+    local sections=require("moonflow_home.menu").sections(desktop)
     local Row=require("ui.themes.widgets.row");local widget=Row.widget
     Row.widget=function(opts)return opts end
     local titles={};local sourceRow,aiRow
@@ -121,7 +123,7 @@ check("all-companion-options-are-native-moon-settings-rows",function()
             if row.title=="启用 AI 读书对话"then aiRow=row end
         end
     end
-    for _,title in ipairs{"角色","气泡样式","你的称呼","左侧装饰","台词来源","整体对齐","主文字体","副文字体","主文加粗","每日阅读分钟数（0 关闭）","在快捷面板显示伴侣","启用 AI 读书对话"}do assert(titles[title],title)end
+    for _,title in ipairs{"角色","气泡样式","你的称呼","左侧装饰","台词来源","整体对齐","发言字体","副文字体","发言加粗","每日阅读分钟数（0 关闭）","在快捷面板显示伴侣","启用 AI 读书对话","打开阅读副驾驶"}do assert(titles[title],title)end
     local Sheet=require("ui.themes.widgets.sheet");local new=Sheet.new;local choices
     Sheet.new=function(_,opts)choices=opts.items;return {show=function()end}end
     sourceRow.callback();assert(#choices==3)
