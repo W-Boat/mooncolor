@@ -117,7 +117,12 @@ function M:createWidget()
         pet_position={x=px,y=row_h-psize.h,w=psize.w,h=psize.h}
         stage:add(pet,px,pet_position.y);x=x+neutral_size.w
     end
-    local function addBubble()stage:add(bubble,x,math.floor((row_h-bubble:getSize().h)/2));x=x+speechw end
+    local speech_x
+    local function addBubble()
+        speech_x=x
+        stage:add(bubble,x,math.floor((row_h-bubble:getSize().h)/2))
+        x=x+speechw
+    end
     if side=="left"then addPet();x=x+gap;addBubble()else addBubble();x=x+gap;addPet()end
     for _,d in ipairs(right)do placeDecor(d,false)end
     local paint=stage.paintTo
@@ -129,12 +134,14 @@ function M:createWidget()
     end
     stage.owner=self
     local tap=Tap.wrap(stage,function()self:interact()end,function()self:showSettings()end)
-    -- Leave the decorative gaps and empty answer reservation to the home view.
+    -- Use the assigned dialogue row, including the space around the lettering.
+    -- A stats refresh can replace the text before the replacement is painted.
+    local left_edge=math.min(pet_position.x,speech_x)
+    local right_edge=math.max(pet_position.x+pet_position.w,speech_x+speechw)
+    local hit=Geom:new{w=right_edge-left_edge,h=row_h}
     local function interactionRect()
-        local pet_rect=self.critter_rect
-        local speech=bubble.anchor
-        if pet_rect and speech and pet_rect.combine then return pet_rect:combine(speech) end
-        return pet_rect or speech or tap.dimen
+        hit.x,hit.y=tap.dimen.x+left_edge,tap.dimen.y
+        return hit
     end
     tap.ges_events.TapThemeArea[1]=GestureRange:new{ges="tap",range=interactionRect}
     tap.ges_events.HoldThemeArea[1]=GestureRange:new{ges="hold",range=interactionRect}

@@ -234,7 +234,7 @@ function Panel:paintTo(bb)
     if l.mark then paintRects(bb, l.mark.glyph.rects, l.mark.x, l.mark.y, COLOR.text_primary) end
 end
 
-local Popup = Modal:extend{swipe_dismiss="off"}
+local Popup = Modal:extend{swipe_dismiss="off",modal=true}
 
 function Popup:init()
     -- Moon derives the mask from covers_fullscreen. The conversation is

@@ -92,6 +92,20 @@ check("anchored-original-popup-keeps-critter-and-bubble-coordinates",function()
     assert(not window.covers_fullscreen and not window._mask)
     Window.close();c:destroy()
 end)
+check("narrow-companion-opens-a-native-dialogue-on-first-tap",function()
+    local picked,closed=0,0
+    local owner={}
+    local phone=Window.open{owner=owner,anchor={x=0,y=80,w=42,h=80},opener="一起读书",
+        options={{text="好",on_pick=function()picked=picked+1 end}},
+        on_close=function()closed=closed+1 end}
+    assert(phone and phone.modal and Window.fallback.window==phone)
+    phone.items[2].callback()
+    assert(picked==1)
+    Window.close({})
+    assert(Window.fallback.window==phone)
+    Window.close(owner)
+    assert(closed==1 and not Window.fallback)
+end)
 check("all-companion-options-are-native-moon-settings-rows",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
     local desktop={updateView=function()end}
