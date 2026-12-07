@@ -185,16 +185,33 @@ check("hosted-dialogue-fits-inside-slot-and-defers-answer-until-after-repaint",f
     callback();assert(picked)
     U.tickAfterNext=original
 end)
-check("compact-dialogue-uses-two-columns-and-reply-keeps-existing-component",function()
+check("compact-dialogue-uses-full-slot-single-column-and-keeps-unclipped-text",function()
     local G=require("ui/geometry")
-    local bounds=G:new{x=0,y=100,w=600,h=145}
+    local bounds=G:new{x=0,y=100,w=600,h=175}
     local owner={home={},slot={painted=bounds},dirty=function()end}
-    local popup=assert(Window.open{owner=owner,anchor=G:new{x=100,y=115,w=300,h=78},side="left",style="pixel",
-        opener="一起读书",faces={message=require("moonflow_home.fonts").face(false)},options={
-            {text="好",on_pick=function()end},{text="继续",on_pick=function()end},{text="换一句",on_pick=function()end},
-        }})
-    assert(popup.lay.rows[1].rect.y==popup.lay.rows[2].rect.y)
-    assert(popup.lay.region.y+popup.lay.region.h<=245)
+    local question="今天已经读了十八页。这本书把你带去了哪里？"
+    local answer="去了很远的地方，一直到地图边上都找不到的地方。"
+    local Text=require("ui.themes.widgets.text")
+    local box=Text.box
+    local seen={}
+    Text.box=function(role,text,width,opts)
+        assert(not opts.max_lines and not opts.height and not opts.ellipsis)
+        seen[text]=width
+        return box(role,text,width,opts)
+    end
+    local popup=Window.open{owner=owner,anchor=G:new{x=330,y=200,w=245,h=78},side="left",style="pixel",
+        opener=question,faces={message=require("moonflow_home.fonts").face(false)},options={
+            {text=answer,on_pick=function()end},{text="继续",on_pick=function()end},{text="换一句",on_pick=function()end},
+            {text="还没读到那里",on_pick=function()end},{text="阅读副驾驶",on_pick=function()end},
+        }}
+    Text.box=box
+    assert(popup and seen[question]>500 and seen[answer]>500)
+    assert(#popup.lay.rows==5)
+    for i=2,#popup.lay.rows do
+        local first,second=popup.lay.rows[i-1].rect,popup.lay.rows[i].rect
+        assert(first.x==second.x and first.w==second.w and first.y+first.h<=second.y)
+    end
+    assert(popup.lay.region.y+popup.lay.region.h<=bounds.y+bounds.h)
     Window.close()
     local text
     owner.bubble={setSpeech=function(_,value)text=value end}

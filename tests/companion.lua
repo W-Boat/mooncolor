@@ -174,7 +174,7 @@ check("full-statistics-facts-current-book-and-no-query-in-paint",function()
         return rows
     end
     Stats.periodSummary=function()return {pages=20}end;Stats.finishedCountSince=function()return 3 end
-    Catalog.recentShelf=function()return {title="月读首页名称",percent=45,read_at=os.time()-2*86400},{}end
+    Catalog.recentShelf=function()return {title="月读首页名称",percent=45,read_at=os.time()-2*86400-30},{}end
     Facts.invalidate();local ctx={source={id="local"}};local loaded
     Facts.load(ctx,function()return true end,function(data,err)assert(not err,err);loaded=data end)
     assert(loaded.stats_fresh and loaded.streak==7 and loaded.longest_streak==7 and loaded.today_pages==20 and loaded.books_year==3)

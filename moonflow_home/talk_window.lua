@@ -24,11 +24,12 @@ function M.open(opts)
         local right=opts.side=="right"and anchor.x+anchor.w or slot.x+slot.w
         opts.anchor={x=left,y=anchor.y,w=right-left,h=anchor.h}
     end
-    if opts.anchor.w<Theme.px(t.control.height*2+t.space.sm)then unavailable();return nil end
-    local lay=Original.layout(opts)
+    local min_width=Theme.px(t.control.height*2+t.space.sm)
+    local lay=opts.anchor.w>=min_width and Original.layout(opts)
     if not lay and slot then
         opts.compact=true
-        lay=Original.layout(opts)
+        opts.anchor={x=slot.x,y=opts.anchor.y,w=slot.w,h=opts.anchor.h}
+        if slot.w>=min_width then lay=Original.layout(opts)end
     end
     if not lay then unavailable();return nil end
     local function restore()

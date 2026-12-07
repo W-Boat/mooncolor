@@ -159,7 +159,6 @@ local function quizRound(opts)
     end
     TalkWindow.open(windowOpts(opts, {
         opener       = GameLines.quizPrompt(quiz.quote),
-        opener_lines = Games.QUOTE_LINES,
         options      = options,
     }))
 end
@@ -185,7 +184,6 @@ local function readQuote(opts, skip)
     local entry, index = Games.pickQuote(quotes(opts), math.random, skip)
     TalkWindow.open(windowOpts(opts, {
         opener       = GameLines.quoteText(entry),
-        opener_lines = Games.QUOTE_LINES,
         options      = {
             { text = GameLines.anotherOne(), on_pick = function() readQuote(opts, index) end },
             { text = GameLines.thanks(), on_pick = function()
