@@ -117,14 +117,15 @@ local function layout(opts)
     local border, pad, reach = Bubble.metrics(scale, opts.side ~= nil, opts.style, unit)
     local theme = Theme.current()
     -- scale already includes the Moon UI scale.
-    local row_pad  = math.floor((opts.bounds and theme.space.xs or theme.space.sm) * scale)
-    local row_min  = math.floor((opts.bounds and theme.control.height or theme.control.height + theme.space.md) * scale)
+    local row_pad  = math.floor((opts.compact and 2 or opts.bounds and theme.space.xs or theme.space.sm) * scale)
+    local row_min  = math.floor((opts.compact and theme.control.height*.6 or opts.bounds and theme.control.height or theme.control.height + theme.space.md) * scale)
     local margin   = Theme.px(theme.space.sm)
     local sep_h    = math.max(1, math.floor((pixel and unit or border) / 2))
     local box_x    = opts.anchor.x + (opts.side == "left" and reach or 0)
     local box_w    = opts.anchor.w - reach
     local inset    = border + pad                       -- from a box edge to its text
     local text_w   = box_w - 2 * inset
+    if text_w<1 then return nil end
     local function fit(height) return pixel and ceilTo(height, unit) or height end
 
     local l = {
@@ -135,10 +136,10 @@ local function layout(opts)
     -- Bubble: the opening line, as the module's bubble shows its text. Without
     -- one the module's bubble stays and the window does not draw its own.
     l.opener    = opts.opener and textBox(opts.opener, faces.message, faces.message_bold, text_w,
-                                          COLOR.text_primary, opts.opener_lines or OPENER_LINES)
+                                          COLOR.text_primary, opts.compact and 1 or opts.opener_lines or OPENER_LINES)
     l.content_h = l.opener and l.opener:getSize().h or 0
     l.bubble_y  = opts.anchor.y
-    l.bubble_h  = l.opener and fit(math.max(opts.anchor.h, l.content_h + 2 * inset)) or opts.anchor.h
+    l.bubble_h  = l.opener and fit(math.max(opts.compact and 0 or opts.anchor.h, l.content_h + 2 * inset)) or opts.anchor.h
     l.bubble_shape = pixel and l.opener and Shapes.box(box_w, l.bubble_h, unit) or nil
 
     -- Panel: a row per answer, the last one the way to another phrase.
@@ -149,22 +150,38 @@ local function layout(opts)
     local answer_face = faces.answer or faces.message
     l.answer_face = answer_face
     l.arrow = Shapes.glyph("arrow", math.max(1, math.floor(SUIStyle.faceHeight(answer_face) / 5)))
-    l.row_w = text_w - l.arrow.w - pad
+    local columns=opts.compact and #items>2 and box_w>=Theme.px(220) and 2 or 1
+    local cell_w=math.floor((box_w-2*border)/columns)
+    l.answer_inset=inset-border
+    l.row_w=cell_w-2*l.answer_inset-l.arrow.w-pad
+    if l.row_w<1 then
+        if l.opener then l.opener:free()end
+        return nil
+    end
     l.rows = {}
-    local rows_h = 0
+    local heights,offsets={},{}
     for i, item in ipairs(items) do
-        local text = textBox(item.text, answer_face, false, l.row_w, COLOR.text_primary, ANSWER_LINES)
+        local text = textBox(item.text, answer_face, false, l.row_w, COLOR.text_primary, opts.compact and 1 or ANSWER_LINES)
         local h = math.max(row_min, text:getSize().h + 2 * row_pad)
-        l.rows[i] = { item = item, text = text, h = h, offset = rows_h }
-        rows_h = rows_h + h + (i < #items and sep_h or 0)
+        local band=math.ceil(i/columns)
+        heights[band]=math.max(heights[band]or 0,h)
+        l.rows[i] = { item = item, text = text, band=band,column=(i-1)%columns }
+    end
+    local rows_h=0
+    for band,h in ipairs(heights)do
+        offsets[band]=rows_h
+        rows_h=rows_h+h+(band<#heights and sep_h or 0)
     end
     l.panel_h = fit(rows_h + 2 * border)
     l.panel_shape = pixel and Shapes.box(box_w, l.panel_h, unit) or nil
 
     -- The panel stands apart from the bubble.
-    local gap = math.max(2 * unit, pad)
+    local gap = opts.compact and unit or math.max(2 * unit, pad)
     if opts.bounds then
         local bounds=opts.bounds
+        if opts.compact and l.opener then
+            l.bubble_y=math.max(bounds.y,math.min(l.bubble_y,bounds.y+bounds.h-l.bubble_h-gap-l.panel_h))
+        end
         local below=l.bubble_y+l.bubble_h+gap
         local above=l.bubble_y-gap-l.panel_h
         if l.bubble_y<bounds.y or below-gap>bounds.y+bounds.h
@@ -182,7 +199,8 @@ local function layout(opts)
     end
     local rows_y = l.panel_y + border + math.floor((l.panel_h - 2 * border - rows_h) / 2)
     for _i, row in ipairs(l.rows) do
-        row.rect = Geom:new{ x = box_x + border, y = rows_y + row.offset, w = box_w - 2 * border, h = row.h }
+        row.rect = Geom:new{x=box_x+border+row.column*cell_w,y=rows_y+offsets[row.band],w=cell_w,h=heights[row.band]}
+        row.separator=row.band<#heights
     end
 
     l.bubble_rect = Geom:new{ x = opts.anchor.x, y = l.bubble_y, w = opts.anchor.w, h = l.bubble_h }
@@ -192,7 +210,7 @@ local function layout(opts)
     -- centred in the box, so the tail follows its edge.
     local shape_w = l.bubble_shape and l.bubble_shape.w or box_w
     local left = box_x + math.floor((box_w - shape_w) / 2)
-    l.paint_tail = l.opener and tailPainter(l, opts, reach, left, left + shape_w) or nil
+    l.paint_tail = l.opener and not opts.compact and tailPainter(l, opts, reach, left, left + shape_w) or nil
 
     -- "?" at the top right of the critter.
     -- The companion artwork can already contain punctuation. Do not add a
@@ -241,19 +259,19 @@ function Panel:paintTo(bb)
 
     -- Panel: the answers, the marked one inverted.
     paintFrame(bb, l, l.panel_shape, l.box_x, l.panel_y, l.box_w, l.panel_h)
-    local answer_x = text_x + l.arrow.w + l.pad
     local bar_inset = math.floor(l.pad / 2)   -- of the marked bar and the lines, from the frame
     for i, row in ipairs(l.rows) do
         local rect, text = row.rect, row.text
+        local label_x=rect.x+l.answer_inset
         if self.owner.focus == i then
             Paint.rect(bb,rect.x + bar_inset, rect.y, rect.w - 2 * bar_inset, rect.h, COLOR.text_primary)
             row.inverted = row.inverted
                 or textBox(row.item.text, l.answer_face, false, l.row_w, COLOR.surface, ANSWER_LINES)
             text = row.inverted
-            paintRects(bb, l.arrow.rects, text_x, rect.y + math.floor((rect.h - l.arrow.h) / 2), COLOR.surface)
+            paintRects(bb, l.arrow.rects, label_x, rect.y + math.floor((rect.h - l.arrow.h) / 2), COLOR.surface)
         end
-        text:paintTo(bb, answer_x, rect.y + math.floor((rect.h - text:getSize().h) / 2))
-        if i < #l.rows then
+        text:paintTo(bb,label_x+l.arrow.w+l.pad,rect.y+math.floor((rect.h-text:getSize().h)/2))
+        if row.separator then
             Paint.rect(bb,rect.x + bar_inset, rect.y + rect.h, rect.w - 2 * bar_inset, l.sep_h, COLOR.text_dim)
         end
     end

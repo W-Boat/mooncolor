@@ -108,7 +108,7 @@ function M.show(owner,data)
         opts.options[#opts.options+1]={text=item.text,on_pick=function()
             local Mood=require("moonflow_home.vendor.mood")
             Mood.write(Mood.applyChoice(Mood.rollDay(Mood.read(),os.date("%Y-%m-%d")),1))
-            require("moonflow_home.companion").reply{text=selected.reply,mood=selected.mood}
+            require("moonflow_home.companion").reply({text=selected.reply,mood=selected.mood},owner)
         end}
     end
     opts.other={text=_("再聊一个已读内容的问题"),on_pick=function()M.request(owner,true)end}

@@ -16,10 +16,20 @@ function M.open(opts)
         end
     end
     local t=Theme.current()
-    if opts.anchor.w<Theme.px(t.control.height*2+t.space.sm)then unavailable();return nil end
     local slot=owner and not owner.panel and owner.home and owner.slot and owner.slot.painted
-    if slot then opts.bounds=slot end
+    if slot then
+        opts.bounds=slot
+        local anchor=opts.anchor
+        local left=opts.side=="left"and anchor.x or slot.x
+        local right=opts.side=="right"and anchor.x+anchor.w or slot.x+slot.w
+        opts.anchor={x=left,y=anchor.y,w=right-left,h=anchor.h}
+    end
+    if opts.anchor.w<Theme.px(t.control.height*2+t.space.sm)then unavailable();return nil end
     local lay=Original.layout(opts)
+    if not lay and slot then
+        opts.compact=true
+        lay=Original.layout(opts)
+    end
     if not lay then unavailable();return nil end
     local function restore()
         if not owner or not opts.opener then return end

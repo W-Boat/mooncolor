@@ -185,6 +185,23 @@ check("hosted-dialogue-fits-inside-slot-and-defers-answer-until-after-repaint",f
     callback();assert(picked)
     U.tickAfterNext=original
 end)
+check("compact-dialogue-uses-two-columns-and-reply-keeps-existing-component",function()
+    local G=require("ui/geometry")
+    local bounds=G:new{x=0,y=100,w=600,h=145}
+    local owner={home={},slot={painted=bounds},dirty=function()end}
+    local popup=assert(Window.open{owner=owner,anchor=G:new{x=100,y=115,w=300,h=78},side="left",style="pixel",
+        opener="一起读书",faces={message=require("moonflow_home.fonts").face(false)},options={
+            {text="好",on_pick=function()end},{text="继续",on_pick=function()end},{text="换一句",on_pick=function()end},
+        }})
+    assert(popup.lay.rows[1].rect.y==popup.lay.rows[2].rect.y)
+    assert(popup.lay.region.y+popup.lay.region.h<=245)
+    Window.close()
+    local text
+    owner.bubble={setSpeech=function(_,value)text=value end}
+    owner.refresh=function()error("reply rebuilt the companion")end
+    Companion.reply({text="原地回复"},owner)
+    assert(text=="原地回复"and owner.slot.painted==bounds)
+end)
 check("ai-does-not-reuse-another-librarys-last-book",function()
     local oldCurrent=L.current
     L.current=function()return nil end

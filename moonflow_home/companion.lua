@@ -18,10 +18,15 @@ function M.notify()
     M.revision=M.revision+1
     for c in pairs(M.live)do if c.active and c.slot then c:refresh()else c.pending=true end end
 end
-function M.reply(reply)
+function M.reply(reply,owner)
     M.ai_exchange=nil
     M.shown={phrase=reply,at=os.time(),sticky=true}
-    M.notify()
+    if owner and owner.bubble and owner.slot then
+        owner.phrase=reply
+        owner.bubble:setSpeech(reply.text,reply.sub)
+        owner:dirty()
+        for c in pairs(M.live)do if c~=owner then c.pending=true end end
+    else M.notify()end
 end
 function M.prepare(facts,device)
     return Store.transaction(function()
@@ -106,7 +111,7 @@ function M.talk(owner,builtin)
                 local challenge=Challenge.accept(offer,facts,os.time(),Challenge.read())
                 if challenge then Challenge.write(challenge);facts.challenge=Challenge.facts(challenge,facts,os.time(),math.random)end
             end,
-            on_reply=M.reply,
+            on_reply=function(reply)M.reply(reply,owner)end,
             on_ai=require("moonflow_home.options").get("critter_ai")and function()require("moonflow_home.reading_ai").request(owner,true)end or nil,
             on_copilot=function()require("moonflow_home.copilot").open(owner.ctx,owner)end,
             on_other=function()M.phrase(facts,true);M.notify()end,
