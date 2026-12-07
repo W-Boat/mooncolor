@@ -39,7 +39,7 @@ function M:createWidget()
     local f=self.facts
     -- Settings can change while facts remain cached.
     f.critter_id,f.user_name=Settings.pick(),Settings.userName()
-    f.daily_goal_secs,f.goal=O.get("critter_goal")*60,O.get("critter_annual_goal")
+    f.daily_goal_secs,f.goal=Facts.goals()
     local phrase=Companion.phrase(f,false)or{text="我在这里，陪你读下一页。",mood="neutral"}
     self.phrase=phrase
     local w,h=self.opts.width,self.opts.height

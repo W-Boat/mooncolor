@@ -210,3 +210,40 @@ check("ai-does-not-reuse-another-librarys-last-book",function()
     assert(Reading.snapshot and Reading.context({ctx={},panel=false})==nil)
     L.current=oldCurrent
 end)
+check("copilot-reuses-current-identity-annotations-and-host-reader-actions",function()
+    local mocks={
+        ["features.panel.actions.registry"]={get=function(id)return {title=id}end,available=function()return true end},
+        ["features.panel.reader"]={executeAction=function(id,ui)assert(id=="ai_recap"and ui.document);return true end},
+        ["reader.session"]={current=function()return snapshot end},
+    }
+    local originals={}
+    for name,value in pairs(mocks)do originals[name]=package.loaded[name];package.loaded[name]=value end
+    local Sheet=require("ui.themes.widgets.sheet")
+    local Viewer=require("ui.themes.widgets.text_viewer")
+    local Input=require("ui.themes.widgets.input")
+    local sheetNew,viewerNew,inputNew=Sheet.new,Viewer.new,Input.new
+    local items,view,input
+    Sheet.new=function(_,opts)items=opts.items;return {show=function()end}end
+    Viewer.new=function(_,opts)view=opts;return {show=function()end}end
+    Input.new=function(_,opts)input=opts;return {show=function()end}end
+    local Copilot=require("moonflow_home.copilot")
+    Copilot.actions()[1].run{ui={document={},annotation={annotations={{text="摘录内容"}}}}}
+    local actions={}
+    for _,item in ipairs(items)do if item.text then actions[item.text]=item.callback end end
+    actions["近期摘录"]();assert(view.text=="摘录内容")
+    actions["待思考问题"]();input.callback("下一次继续想")
+    actions["待思考问题"]();assert(input.fields[1].text=="下一次继续想")
+    input.callback("")
+    actions.ai_recap()
+    Sheet.new,Viewer.new,Input.new=sheetNew,viewerNew,inputNew
+    for name in pairs(mocks)do package.loaded[name]=originals[name]end
+end)
+check("market-release-adapter-accepts-only-the-published-moonflow-archive",function()
+    local Market=require("moonflow_home.market")
+    local name="moonflow.koplugin-3.5.0.zip"
+    local release={tag_name="v3.5.0",assets={{name=name,browser_download_url=
+        "https://github.com/W-Boat/moonflow/releases/download/v3.5.0/"..name}}}
+    assert(Market.release(release).meta.plugin=="moonflow.koplugin")
+    release.assets[1].browser_download_url="https://example.org/"..name
+    assert(not Market.release(release))
+end)

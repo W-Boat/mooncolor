@@ -1,5 +1,5 @@
 return {
     fullname="moonflow",
-    description="月读底栏增强与可选 SimpleUI 像素读书伴侣、阅读热力图；跟随官方主题，无定时动画。",
-    version="3.4.2",
+    description="月读阅读副驾驶、像素读书伴侣、底栏增强与阅读热力图。",
+    version="3.5.0",
 }

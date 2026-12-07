@@ -128,15 +128,16 @@ check("settings-and-main-only-expose-requested-features",function()
     local sections=desc.provides.features.setting.entries({updateView=function()end})[1].page.sections()
     assert(#sections>=11 and #sections[1].rows==4 and #sections[2].rows==3 and #sections[3].rows==2)
     assert(#desc.provides.home_widgets==2 and not package.loaded["moonflow_home.critter"])
-    assert(not desc.provides.features.panel)
-    local sheet=require("ui.themes.widgets.sheet");local new=sheet.new;local choice
+    assert(desc.provides.features.panel=="moonflow_home.copilot")
+    local sheet=require("ui.themes.widgets.list");local new=sheet.new;local choice
     local row=require("ui.themes.widgets.row");local rowWidget=row.widget
     row.widget=function(opts)choice=opts;return opts end
+    Engine.set("navbar_style","native")
     sections[1].rows[3](600)
-    local items
-    sheet.new=function(_,opts)items=opts.items;return {show=function()end}end
-    choice.callback();assert(#items==8)
-    for _,item in ipairs(items)do item.callback()end
+    local list
+    sheet.new=function(_,opts)list=opts;return {show=function()end}end
+    choice.callback();assert(#list.items==8)
+    for _,item in ipairs(list.items)do list.on_select(item.value)end
     assert(Engine.config().navbar_style=="floating")
     sheet.new=new;row.widget=rowWidget
     local Main=dofile(PLUGIN_ROOT.."/main.lua")

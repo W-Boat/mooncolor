@@ -108,6 +108,7 @@ function M.talk(owner)
             end,
             on_reply=M.reply,
             on_ai=require("moonflow_home.options").get("critter_ai")and function()require("moonflow_home.reading_ai").request(owner,true)end or nil,
+            on_copilot=function()require("moonflow_home.copilot").open(owner.ctx,owner)end,
             on_other=function()M.phrase(facts,true);M.notify()end,
         }
     end)

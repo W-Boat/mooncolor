@@ -9,13 +9,16 @@ local function entries(desktop)
     end
     local function selectRow(key,title,choices)
         return function(width)
-            local status="";for _,item in ipairs(choices)do if item.id==Engine.config()[key]then status=item.text end end
-            return row{width=width,title=title,status=status,callback=function()
-                local items={}
-                for _,item in ipairs(choices)do local id=item.id
-                    items[#items+1]={text=item.text,callback=function()Engine.set(key,id,desktop)end}
-                end
-                require("ui.themes.widgets.sheet"):new{title=title,items=items}:show()
+            local items={}
+            for _idx,item in ipairs(choices)do items[#items+1]={text=_(item.text),value=item.id}end
+            local Row=require("ui.themes.widgets.row")
+            local current=Engine.config()[key]
+            local function apply(id)Engine.set(key,id,desktop)end
+            if Row.choice then return Row.choice{width=width,title=_(title),items=items,current=current,on_select=apply}end
+            local status
+            for _idx,item in ipairs(items)do if item.value==current then status=item.text end end
+            return Row.widget{width=width,title=_(title),status=status,callback=function()
+                require("ui.themes.widgets.list"):new{title=_(title),items=items,current=current,centered=true,on_select=apply}:show()
             end}
         end
     end
@@ -41,6 +44,11 @@ local function entries(desktop)
                     callback=function()
                         require("moonflow_home.heatmap").settings(function()Engine.refresh(desktop)end)
                     end}end,
+            }},{title=_("阅读副驾驶"),rows={
+                function(width)return row{width=width,title=_("打开阅读副驾驶"),icon="auto_stories",
+                    callback=function()require("moonflow_home.copilot").open({desktop=desktop})end}end,
+                function(width)return row{width=width,title=_("插件管理与更新"),icon="system_update",status=Engine.VERSION,
+                    callback=function()require("moonflow_home.market").open(desktop)end}end,
             }}}
             for _,section in ipairs(require("moonflow_home.menu").sections(desktop))do sections[#sections+1]=section end
             return sections
@@ -56,7 +64,7 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
     provides={source=false,home_widgets={
         home("critter","像素读书伴侣","pets","daily","moonflow_home.critter"),
         home("heatmap","阅读热力图 · SimpleUI","calendar_view_month","stats","moonflow_home.heatmap"),
-    },features={setting={entries=entries},hooks={onReaderReady=function()
+    },features={setting={entries=entries},panel="moonflow_home.copilot",hooks={onReaderReady=function()
         if Engine.attachSidebar then Engine.attachSidebar()end
         require("moonflow_home.panel").attach(false)
     end}}}}

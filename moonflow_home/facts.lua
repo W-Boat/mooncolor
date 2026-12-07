@@ -1,5 +1,14 @@
 -- Deferred read-only Moon facts. A visible component asks once; paint never asks.
 local M={cache={},revision=0,last=nil,flights={}}
+function M.goals()
+    local O=require("moonflow_home.options")
+    local annual=O.get("critter_annual_goal")
+    if O.get("critter_moon_goal")then
+        local ok,goals=pcall(require("utils.settings").get,"desktop.pages.insight")
+        if ok and goals and tonumber(goals.year_goal_books)then annual=tonumber(goals.year_goal_books)end
+    end
+    return O.get("critter_goal")*60,annual
+end
 local function scopeOf(ctx)
     local source=ctx.source or(ctx.desktop and ctx.desktop.source)
     if not source then return nil end
@@ -13,10 +22,11 @@ function M.invalidate()
     for _,flight in pairs(M.flights)do flight.dirty=true end
 end
 function M.blank()
-    local now=os.date("*t");local O=require("moonflow_home.options")
+    local now=os.date("*t")
+    local daily,annual=M.goals()
     return {period=require("moonflow_home.vendor.phrases").period(now.hour),weekday=now.wday,
         weekday_name=require("moonflow_home.vendor.datenames").weekdayFull()[now.wday],month=now.month,day=now.day,
-        daily_goal_secs=O.get("critter_goal")*60,goal=O.get("critter_annual_goal"),stats_fresh=false,
+        daily_goal_secs=daily,goal=annual,stats_fresh=false,
         user_name=require("moonflow_home.vendor.settings").userName(),critter_id=require("moonflow_home.vendor.settings").pick()}
 end
 function M.cached(ctx)

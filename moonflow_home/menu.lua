@@ -99,6 +99,7 @@ function M.sections(desktop,changed)
         {title="伴侣 · 阅读目标",rows={
             number("每日阅读分钟数（0 关闭）","critter_goal",0,1440," 分钟"),
             number("年度读完本数（0 关闭）","critter_annual_goal",0,10000," 本"),
+            boolean("跟随月读年度目标",function()return O.get("critter_moon_goal")end,function(v)O.set("critter_moon_goal",v)end),
         }},
         {title="伴侣 · 快捷面板",rows={
             boolean("在快捷面板显示伴侣",function()return O.get("critter_panel")end,function(v)O.set("critter_panel",v);require("moonflow_home.panel").attach(v)end),

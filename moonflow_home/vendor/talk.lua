@@ -239,6 +239,9 @@ function Talk.open(opts)
         }
     end
 
+    if opts.on_copilot then
+        options[#options+1]={text=require("moonflow_home.l10n")("阅读副驾驶"),on_pick=opts.on_copilot}
+    end
     return TalkWindow.open(windowOpts(opts, {
         opener  = exchange and exchange.opener or nil,
         options = options,
