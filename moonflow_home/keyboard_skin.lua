@@ -1,37 +1,37 @@
 -- Style only the keyboard instance built by KOReader and Moon's IME wrappers.
 local M={}
 local ID="ext.moonflow"
+-- Base, letter keys, modifier keys, and active modifiers. The last three
+-- surfaces stay light enough for KOReader's existing dark key labels.
+local themes={
+    {id="steel_blue",label="钢蓝",0xD9E1E8,0xF5F9FC,0xCADDEE,0xA6C5DF},
+    {id="paper",label="纸白",0xDADADA,0xFFFFFF,0xE8E8E8,0xBDBDBD},
+    {id="pine",label="松绿",0xDFE5DF,0xF7FAF7,0xCEE1D3,0xABCAB5},
+    {id="sand",label="暖砂",0xE5DED0,0xFDF9F0,0xEDE0C4,0xDCC394},
+    {id="plum",label="雾紫",0xE3DCE8,0xFAF7FC,0xE2D4EC,0xC8B2DC},
+}
+local palette={}
+for _,theme in ipairs(themes)do palette[theme.id]=theme end
+
 local function settings()
     return require("utils.settings").getSource(ID)
 end
 
-local function colors(BB,screen)
-    if screen.isColorEnabled and screen:isColorEnabled() then
-        return BB.ColorRGB32(33,53,81,255),BB.ColorRGB32(207,226,244,255),
-            BB.ColorRGB32(155,189,225,255),BB.ColorRGB32(114,163,219,255)
-    end
-    return BB.Color8(54),BB.Color8(225),BB.Color8(191),BB.Color8(158)
-end
-
-local function tintKey(frame,background,round)
-    local paint=frame.paintTo
-    frame.background=nil
-    function frame:paintTo(bb,x,y)
-        local size=self:getSize()
-        local w,h=size.w,size.h
-        if w>2 and h>2 then round(bb,x+1,y+1,w-2,h-2,background,3)end
-        paint(self,bb,x,y)
-    end
-end
-
-local function apply(kb)
+local function apply(kb,theme)
     local frame=kb[1] and kb[1][1]
     if not frame or not frame.getSize or not frame.paintTo or not kb.layout then return end
     local BB=require("ffi/blitbuffer")
     local screen=require("device").screen
-    local base,keycap,modifier,active=colors(BB,screen)
-    local round=BB.isColor8(base) and "paintRoundedRect" or "paintRoundedRectRGB32"
-    local function fill(bb,...)bb[round](bb,...)end
+    local base,keycap,modifier,active
+    if screen.isColorEnabled and screen:isColorEnabled() and theme.id~="paper"then
+        local function color(value)
+            return BB.ColorRGB32(math.floor(value/65536),math.floor(value/256)%256,value%256,255)
+        end
+        base,keycap,modifier,active=color(theme[1]),color(theme[2]),color(theme[3]),color(theme[4])
+    else
+        base,keycap,modifier,active=BB.Color8(208),BB.Color8(255),BB.Color8(232),BB.Color8(186)
+    end
+    frame.background=base
     for index,row in ipairs(kb.layout)do
         local layout=kb.KEYS and kb.KEYS[index]
         for _,key in ipairs(row)do
@@ -42,39 +42,22 @@ local function apply(kb)
                 elseif key.icon or key.key==" " or (type(key.key)=="string" and key.key:match("^[%a_][%a_]+$"))then
                     fill_color=modifier
                 end
-                tintKey(face,fill_color,fill)
+                face.background=fill_color
             end
         end
-    end
-    local Image=require("ui/widget/imagewidget")
-    local size=frame:getSize()
-    local asset=require("moonflow_home.paths").getPluginDir().."moonflow_home/keyboard_skins/steel-blue.jpg"
-    local image=Image:new{file=asset,width=size.w,height=size.h,alpha=false}
-    local paint,free=frame.paintTo,frame.free
-    frame.background=nil
-    function frame:paintTo(bb,x,y)
-        if image then
-            local ok=pcall(image.paintTo,image,bb,x,y)
-            if not ok then image:free();image=nil end
-        end
-        if not image then fill(bb,x,y,size.w,size.h,base,0)end
-        paint(self,bb,x,y)
-    end
-    function frame:free(...)
-        if image then image:free();image=nil end
-        if free then return free(self,...)end
     end
 end
 
 function M.install()
-    if settings().keyboard_skin~="steel_blue" or M.installed then return true end
+    if not palette[settings().keyboard_skin] or M.installed then return true end
     local ok,keyboard=pcall(require,"ui/widget/virtualkeyboard")
     if not ok or type(keyboard.addKeys)~="function" then return false end
     local add=keyboard.addKeys
     function keyboard:addKeys(...)
         local result=add(self,...)
-        if settings().keyboard_skin=="steel_blue"then
-            local styled,err=pcall(apply,self)
+        local theme=palette[settings().keyboard_skin]
+        if theme then
+            local styled,err=pcall(apply,self,theme)
             if not styled then require("logger").warn("moonflow keyboard skin",err)end
         end
         return result
@@ -86,9 +69,13 @@ end
 function M.rows()
     local Row=require("ui.themes.widgets.row")
     local _=require("moonflow_home.l10n")
-    local items={{text=_("原生键盘"),value="native"},{text=_("钢蓝"),value="steel_blue"}}
-    local current=settings().keyboard_skin=="steel_blue" and "steel_blue" or "native"
+    local items={{text=_("原生键盘"),value="native"}}
+    for _idx,theme in ipairs(themes)do items[#items+1]={text=_(theme.label),value=theme.id}end
+    local current=settings().keyboard_skin
+    if not palette[current]then current="native"end
     local function choose(value)
+        if value~="native"and not palette[value]then return end
+        if settings().keyboard_skin==value then return end
         settings().keyboard_skin=value
         require("utils.settings").saveSource(ID)
         if not M.install() then
@@ -99,7 +86,7 @@ function M.rows()
         function(width)
             local opts={width=width,title=_("键盘皮肤"),items=items,current=current,on_select=choose}
             if Row.choice then return Row.choice(opts)end
-            opts.status=current=="steel_blue"and items[2].text or items[1].text
+            opts.status=palette[current]and _(palette[current].label)or items[1].text
             opts.callback=function()require("ui.themes.widgets.list"):new{
                 title=opts.title,items=items,current=current,on_select=choose,centered=true,
             }:show()end

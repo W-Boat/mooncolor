@@ -25,7 +25,6 @@ assert len(list((root / "moonflow_home/assets").rglob("*.png"))) == 96
 assert len(list((root / "moonflow_home/decor").rglob("*.png"))) == 13
 assert (root / "moonflow_home/fonts/OFL.txt").is_file()
 assert (root / "moonflow_home/fonts/GeistPixel-Regular.ttf").is_file()
-assert (root / "moonflow_home/keyboard_skins/steel-blue.jpg").is_file()
 
 output.mkdir(parents=True, exist_ok=True)
 archive = output / f"moonflow.koplugin-{version}.zip"
