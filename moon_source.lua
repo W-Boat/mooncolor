@@ -18,13 +18,14 @@ local function entries(desktop)
             end}
         end
     end
-    local styles={{id="pill",text="胶囊高亮"},{id="line",text="短线指示"}}
+    local styles={{id="native",text="月读原样式"},{id="pill",text="胶囊高亮"},{id="line",text="底部短线"},
+        {id="tonal",text="圆角色块"},{id="top",text="顶部指示线"},{id="dot",text="圆点指示"},
+        {id="simpleui",text="SimpleUI 通栏指示线"},{id="floating",text="SimpleUI 悬浮圆角"}}
     return {{group="desktop",order=310,id="appearance",icon="navigation",
-        title="moonflow",subtitle="底栏 · 开书遮罩 · "..Engine.VERSION,
+        title="moonflow",subtitle="底栏 · 像素伴侣 · 热力图 · "..Engine.VERSION,
         page={title="moonflow",sections=function()
-            local Update=require("mooncolor_update")
             return {{title="桌面底栏",rows={
-                toggle("enabled","启用界面增强",Engine.status()),
+                toggle("enabled","启用底栏增强",Engine.status()),
                 toggle("navbar_labels","显示文字","关闭后仅显示图标，长按查看名称"),
                 selectRow("navbar_style","底栏样式",styles),
                 toggle("navbar_compact","紧凑布局","缩小底栏高度与图标，增加内容空间"),
@@ -32,20 +33,27 @@ local function entries(desktop)
                 toggle("sidebar_labels","显示文字","可与桌面底栏分别设置"),
                 selectRow("sidebar_style","侧栏底栏样式",styles),
                 toggle("sidebar_compact","紧凑布局","仅影响阅读侧栏，不改变桌面尺寸"),
-            }},{title="开书遮罩",rows={
-                toggle("loading_screen","全屏开书遮罩","真实封面优先；无封面显示月读一言"),
-                selectRow("loading_style","遮罩样式",{{id="book",text="封面优先 / 一言回退"},{id="simple",text="简洁进度（不加载封面）"}}),
-            }},{title="版本与更新",rows={
-                function(width)return row{width=width,title="自动检查更新",toggle=Update.autoEnabled(),
-                    subtitle="已联网时每天最多一次",callback=function()
-                        Update.setAuto(not Update.autoEnabled());Engine.refresh(desktop)end}end,
-                function(width)return row{width=width,title="自动下载安装包",toggle=Update.autoDownload(),
-                    subtitle="下载校验后，确认才安装",callback=function()
-                        Update.setAutoDownload(not Update.autoDownload());Engine.refresh(desktop)end}end,
-                function(width)return row{width=width,title="moonflow "..Engine.VERSION,
-                    subtitle="检查更新 / 安装已下载版本",status=Update.status(),callback=Update.manualCheck}end,
+            }},{title="可选首页组件",rows={
+                function(width)return row{width=width,title="像素读书伴侣",subtitle="首页编辑 → 添加组件 → 日常；默认不添加",
+                    callback=function()require("moonflow_home.critter"):new():showSettings()end}end,
+                function(width)return row{width=width,title="阅读热力图 · SimpleUI",subtitle="首页编辑 → 添加组件 → 统计；保留月读原生热力图",
+                    callback=function()
+                        local O=require("moonflow_home.options")
+                        O.choose("热力图样式","heatmap_mode",O.modes,function()Engine.refresh(desktop)end)
+                    end}end,
             }}}
         end}}}
 end
+-- Metadata is safe during plugin discovery. Home classes and statistics load
+-- only when Moon opens its home component registry, never on reader menus.
+local function home(id,label,icon,category,module)
+    return setmetatable({id=Engine.ID.."."..id,label=label,icon=icon,category=category},
+        {__index=function(_,key)return require(module)[key]end})
+end
 return {api=1,id=Engine.ID,version=Engine.VERSION,
-    provides={source=false,features={setting={entries=entries}}}}
+    provides={source=false,home_widgets={
+        home("critter","像素读书伴侣","pets","daily","moonflow_home.critter"),
+        home("heatmap","阅读热力图 · SimpleUI","calendar_view_month","stats","moonflow_home.heatmap"),
+    },features={setting={entries=entries},hooks={onReaderReady=function()
+        if Engine.attachSidebar then Engine.attachSidebar()end
+    end}}}}

@@ -1,0 +1,150 @@
+check("only-bottom-bar-hooks-and-settings",function()
+    assert(Engine.config().navbar_style=="line"and not Engine.config().navbar_labels)
+    assert(not Engine.config().loading_screen and not Engine.config().auto_update_check)
+    assert(Engine.ID=="ext.mooncolor"and saves==0)
+    assert(not package.loaded["book.catalog"]and not package.loaded["book.stats_db"]and not package.loaded["moonflow_home.sprite"])
+    assert(Theme.current==original.theme and BB.Color8==original.bb)
+    local UI=require("ui/uimanager")
+    assert(UI.setDirty==original.dirty and UI.close==original.close)
+    assert(require("ui.themes.widgets.box").paintTo==original.box)
+    for _,name in ipairs{"mooncolor_loading","mooncolor_update","mooncolor_install","moonflow_tools","online.hitokoto"}do
+        assert(not package.loaded[name])
+    end
+end)
+check("old-and-malformed-settings-fall-back-without-writing",function()
+    saved.sidebar_style="invalid";saved.sidebar_labels="false";saved.navbar_style="unknown"
+    Engine.reload();assert(Engine.config().sidebar_style=="pill"and Engine.config().navbar_style=="pill")
+    assert(Engine.config().sidebar_labels==true)
+    assert(not Engine.set("loading_screen",false)and not Engine.set("navbar_style","unknown"))
+    saved.sidebar_style=nil;saved.sidebar_labels=nil;saved.navbar_style="line"
+    Engine.reload();assert(not Engine.config().sidebar_labels)
+end)
+for _,theme in ipairs{"paper","bold","soft"}do
+ for _,style in ipairs{"pill","line","tonal","top","dot","simpleui","floating"}do
+  for _,labels in ipairs{true,false}do
+   for _,compact in ipairs{true,false}do
+    check(theme.."/"..style.."/labels="..tostring(labels).."/compact="..tostring(compact),function()
+        Kit.use(theme);Engine.set("navbar_style",style);Engine.set("navbar_labels",labels);Engine.set("navbar_compact",compact)
+        local selected,rect
+        local nav=Tabbar.widget{width=601,tabs={{id="home",text="首页",icon="home"},
+            {id="library",text="图书馆",icon="menu_book"},{id="settings",text="设置",icon="settings"}},
+            active="library",on_tab=function(id,r)selected=id;rect=r end}
+        local h=Theme.px(labels and(compact and 56 or 64)or(compact and 40 or 48))
+        assert(nav:getSize().w==601 and nav:getSize().h==h and Tabbar.height()==h)
+        local taps=test_find(nav,function(w)return w.onTapThemeArea end)
+        assert(#taps==3)
+        for index,tap in ipairs(taps)do
+            local box=style=="tonal"and index==2 and tap[1][1]or nil
+            local stack=box and box[1]or tap[1][1]
+            local available=box and box.box_h or tap[1].dimen.h
+            assert(stack:getSize().h<=available,"content overflow "..stack:getSize().h..">"..available)
+        end
+        nav:paintTo(Kit.canvas(),0,700)
+        taps[2]:onTapThemeArea(taps[2]);assert(not selected,"active tab repeated callback")
+        taps[3]:onTapThemeArea(taps[3]);assert(selected=="settings"and rect==taps[3].dimen)
+        assert(rect.x+rect.w==(style=="floating"and 601-Theme.px(12)or 601))
+        local titles=test_find(nav,function(w)return w.text=="首页"end)
+        assert((#titles>0)==labels)
+        if not labels then
+            local holds=test_find(nav,function(w)return w.onMoonNavHold end)
+            local before=#Kit.shown;holds[1]:onMoonNavHold(holds[1]);assert(#Kit.shown==before+1)
+        end
+    end)
+   end
+  end
+ end
+end
+check("styles-have-distinct-indicators-and-fixed-height",function()
+    Kit.use("paper");Engine.set("navbar_labels",true);Engine.set("navbar_compact",false)
+    local signatures={}
+    for _,style in ipairs{"pill","line","tonal","top","dot","simpleui","floating"}do
+        Engine.set("navbar_style",style)
+        local nav=Tabbar.widget{width=600,tabs={{id="a",text="首页",icon="home"}},active="a"}
+        local bb=Kit.canvas();nav:paintTo(bb,0,0)
+        local parts={}
+        for _,op in ipairs(bb.ops)do parts[#parts+1]=table.concat({op.op,op.x,op.y,op.w,op.h,op.r or 0},":")end
+        local sig=table.concat(parts,"|");assert(not signatures[sig],"identical style "..style);signatures[sig]=true
+    end
+end)
+check("native-hold-icon-file-and-explicit-labels-are-preserved",function()
+    local Icon=require("ui.themes.widgets.icon");local widget=Icon.widget;local passed
+    Icon.widget=function(opts)passed=opts.file;return widget(opts)end
+    local held
+    local nav=Tabbar.widget{width=600,show_labels=false,tabs={{id="a",text="首页",icon="home",icon_file="custom.png"}},
+        active="a",on_hold=function(id)held=id end}
+    assert(passed=="custom.png")
+    assert(#test_find(nav,function(w)return w.text=="首页"end)==0)
+    local holds=test_find(nav,function(w)return w.onMoonNavHold end)
+    holds[1]:onMoonNavHold(holds[1]);assert(held=="a")
+    Icon.widget=widget
+end)
+check("sidebar-context-and-native-page-tabs",function()
+    Engine.set("navbar_labels",true);Engine.set("navbar_compact",false)
+    Engine.set("sidebar_labels",false);Engine.set("sidebar_compact",true);Engine.set("sidebar_style","dot")
+    local plainHeight=Tabbar.plainHeight and Tabbar.plainHeight()
+    local sidebar={render=function(self)
+        self.h=Tabbar.plainHeight and Tabbar.plainHeight()or Tabbar.height()
+        local build=Tabbar.plain or Tabbar.widget
+        self.bar=build{width=510,tabs={{id="info",text="信息",icon="info"}},active="info"}
+        if self.raise then error("render failed")end
+    end}
+    local old=package.loaded["features.sidebar"];package.loaded["features.sidebar"]=sidebar
+    Engine.attachSidebar();Engine.attachSidebar();sidebar:render()
+    assert(sidebar.h==Theme.px(40)and sidebar.bar:getSize().h==Theme.px(40))
+    assert(#test_find(sidebar.bar,function(w)return w.text=="信息"end)==0)
+    assert(Tabbar.height()==Theme.px(64))
+    if Tabbar.plainHeight then assert(Tabbar.plainHeight()==plainHeight)end
+    sidebar.raise=true;assert(not pcall(sidebar.render,sidebar))
+    assert(Tabbar.height()==Theme.px(64))
+    if Tabbar.plainHeight then assert(Tabbar.plainHeight()==plainHeight)end
+    package.loaded["features.sidebar"]=old
+end)
+check("official-theme-color-follows-without-patching-or-reloading",function()
+    if not Theme.color then return end
+    Kit.use("paper");Kit.color_enabled=true
+    for _,preset in ipairs{"ocean","garden","clay"}do
+        Kit.display.theme_preset=preset
+        local accent=Theme.current().color.navigation
+        local nav=Tabbar.widget{width=600,tabs={{id="a",text="首页",icon="home"}},active="a"}
+        assert(#test_find(nav,function(w)return w.fgcolor==accent end)>0)
+        nav:paintTo(Kit.canvas(),0,0)
+    end
+    Kit.color_enabled=false
+end)
+check("disable-restores-native-layout-and-unchanged-settings-do-not-refresh",function()
+    local before=saves
+    assert(Engine.set("navbar_labels",Engine.config().navbar_labels,{updateView=function()error("rebuild")end}))
+    assert(saves==before)
+    Engine.set("enabled",false)
+    assert(Tabbar.height()==original.height())
+    local opts={width=600,tabs={{id="a",text="首页",icon="home"}},active="a"}
+    local a,b=Tabbar.widget(opts),original.widget(opts)
+    assert(a:getSize().h==b:getSize().h)
+    Engine.set("enabled",true)
+end)
+check("settings-and-main-only-expose-requested-features",function()
+    local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
+    local sections=desc.provides.features.setting.entries({updateView=function()end})[1].page.sections()
+    assert(#sections==3 and #sections[1].rows==4 and #sections[2].rows==3 and #sections[3].rows==2)
+    assert(#desc.provides.home_widgets==2 and not package.loaded["moonflow_home.critter"])
+    assert(not desc.provides.features.panel)
+    local sheet=require("ui.themes.widgets.sheet");local new=sheet.new;local choice
+    local row=require("ui.themes.widgets.row");local rowWidget=row.widget
+    row.widget=function(opts)choice=opts;return opts end
+    sections[1].rows[3](600)
+    local items
+    sheet.new=function(_,opts)items=opts.items;return {show=function()end}end
+    choice.callback();assert(#items==8)
+    for _,item in ipairs(items)do item.callback()end
+    assert(Engine.config().navbar_style=="floating")
+    sheet.new=new;row.widget=rowWidget
+    local Main=dofile(PLUGIN_ROOT.."/main.lua")
+    for _,method in ipairs{"onSuspend","onResume","onNetworkConnected","onExit","onCloseDocument","onMoonflowTools"}do
+        assert(not Main[method],method)
+    end
+    local items={};Main:addToMainMenu(items);assert(items.mooncolor and not items.moonflow_tools)
+    local before=#Kit.scheduled
+    Main:init()
+    for i=1,100 do Engine.config()end
+    assert(#Kit.scheduled==before)
+end)
