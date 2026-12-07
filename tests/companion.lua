@@ -207,6 +207,27 @@ check("real-talk-window-keyboard-actions-and-close-on-suspend-resize",function()
     w=open();w:onScreenResize();assert(not Window.current)
     w=open();Window.close();assert(not Window.current)
 end)
+check("cancelled-new-question-does-not-resurface-previous-reply",function()
+    local C=require("moonflow_home.companion")
+    local shown,ai_exchange=C.shown,C.ai_exchange
+    local visible
+    local owner={slot={},dirty=function()end,bubble={setSpeech=function(_,text)visible=text end}}
+    local function open()
+        return Window.open{owner=owner,opener="下一问",anchor={x=160,y=120,w=400,h=100},
+            style="pixel",unit=2,faces={message=require("moonflow_home.fonts").face(false)},
+            options={{text="回答",on_pick=function()C.reply({text="新回复"},owner)end}}}
+    end
+    C.reply({text="旧回复"},owner)
+    local w=assert(open())
+    assert(owner.bubble.suppress)
+    w:close()
+    assert(not owner.bubble.suppress and not C.shown and visible=="我在这里，陪你读下一页。")
+    C.reply({text="旧回复"},owner)
+    w=assert(open())
+    w:pick(w.lay.rows[1])
+    assert(visible=="新回复" and C.shown.phrase==owner.phrase)
+    C.shown,C.ai_exchange=shown,ai_exchange
+end)
 check("native-settings-callbacks-fonts-goals-and-validation",function()
     local Row=require("ui.themes.widgets.row");local widget=Row.widget
     local Sheet=require("ui.themes.widgets.sheet");local new=Sheet.new

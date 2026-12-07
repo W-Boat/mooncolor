@@ -41,8 +41,12 @@ function M.open(opts)
         owner.conversation_open=true
         if owner.bubble then owner.bubble.suppress=true;owner:dirty()end
     end
+    local previous_reply=owner and owner.phrase
     local on_close=opts.on_close
     opts.on_close=function()
+        if opts.opener and previous_reply and owner.phrase==previous_reply then
+            require("moonflow_home.companion").retireReply(owner,previous_reply)
+        end
         restore()
         if on_close then on_close()end
     end
