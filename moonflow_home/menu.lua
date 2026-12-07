@@ -4,11 +4,12 @@ local O=require("moonflow_home.options")
 local Settings=require("moonflow_home.vendor.settings")
 local Assets=require("moonflow_home.vendor.assets")
 local Store=require("moonflow_home.store")
-local function sheet(title,items)return require("ui.themes.widgets.sheet"):new{title=title,items=items}:show()end
+local _=require("moonflow_home.l10n")
+local function sheet(title,items)return require("ui.themes.widgets.sheet"):new{title=_(title),items=items}:show()end
 local function choose(title,values,get,set,changed)
     local items={}
-    for _,value in ipairs(values)do local v=value[1]
-        items[#items+1]={text=(get()==v and "✓ "or "")..value[2],callback=function()set(v);changed()end}
+    for _idx,value in ipairs(values)do local v=value[1]
+        items[#items+1]={text=(get()==v and "✓ "or "").._(value[2]),callback=function()set(v);changed()end}
     end
     return sheet(title,items)
 end
@@ -46,17 +47,17 @@ function M.sections(desktop,changed)
     end
     local Row=require("ui.themes.widgets.row")
     local function action(title,subtitle,status,callback)
-        return function(width)return Row.widget{width=width,title=title,subtitle=subtitle,status=status,callback=callback}end
+        return function(width)return Row.widget{width=width,title=_(title),subtitle=subtitle and _(subtitle),status=status,callback=callback}end
     end
     local function boolean(title,get,set)
-        return function(width)return Row.widget{width=width,title=title,toggle=get(),callback=function()set(not get());changed()end}end
+        return function(width)return Row.widget{width=width,title=_(title),toggle=get(),callback=function()set(not get());changed()end}end
     end
     local function choice(title,values,get,set)
         return function(width)
             local choices=type(values)=="function"and values()or values
             local status=tostring(get()or "")
-            for _,v in ipairs(choices)do if v[1]==get()then status=v[2]end end
-            return Row.widget{width=width,title=title,status=status,callback=function()choose(title,choices,get,set,changed)end}
+            for _idx,v in ipairs(choices)do if v[1]==get()then status=_(v[2])end end
+            return Row.widget{width=width,title=_(title),status=status,callback=function()choose(title,choices,get,set,changed)end}
         end
     end
     local function localChoice(title,key,values)return choice(title,values,function()return O.get(key)end,function(v)O.set(key,v)end)end
@@ -117,16 +118,17 @@ function M.sections(desktop,changed)
         boolean("启用 AI 读书对话",function()return O.get("critter_ai")end,function(v)
             O.set("critter_ai",v)
             if not v then
-                local ai=package.loaded["moonflow_home.reading_ai"];if ai then ai.cancel()end
+                local ai=package.loaded["moonflow_home.reading_ai"];if ai then ai.cancelVisible()end
             end
         end),
         boolean("回到首页时生成读书提问",function()return O.get("critter_ai_auto")end,function(v)O.set("critter_ai_auto",v)end),
         function(width)
-            local explanation="使用月读「智能」中的 AI 服务。自动模式在阅读位置变化后生成提问，发送已读片段和已有章节摘要。"
+            local explanation=_("使用月读「智能」的 AI 服务。自动提问每天最多一次，只发送短段已读内容和最近两章摘要。")
             if Row.note then return Row.note(width,explanation) end
             return require("ui.themes.widgets.text").box("caption",explanation,width)
         end,
     }}
+    for _idx,section in ipairs(sections)do section.title=_(section.title)end
     return sections
 end
 function M.open(desktop,changed)

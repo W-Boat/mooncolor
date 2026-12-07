@@ -1,4 +1,5 @@
 local Engine=require("moonflow_engine")
+local _=require("moonflow_home.l10n")
 local function entries(desktop)
     Engine.install()
     local function row(opts)return require("ui.themes.widgets.row").widget(opts)end
@@ -34,9 +35,9 @@ local function entries(desktop)
                 selectRow("sidebar_style","侧栏底栏样式",styles),
                 toggle("sidebar_compact","紧凑布局","仅影响阅读侧栏，不改变桌面尺寸"),
             }},{title="可选首页组件",rows={
-                function(width)return row{width=width,title="像素读书伴侣",subtitle="首页编辑 → 添加组件 → 日常；默认不添加",
+                function(width)return row{width=width,title=_("像素读书伴侣"),subtitle="首页编辑 → 添加组件 → 日常；默认不添加",
                     callback=function()require("moonflow_home.critter"):new():showSettings(desktop)end}end,
-                function(width)return row{width=width,title="阅读热力图 · SimpleUI",subtitle="首页编辑 → 添加组件 → 统计；保留月读原生热力图",
+                function(width)return row{width=width,title=_("阅读热力图 · SimpleUI"),subtitle="首页编辑 → 添加组件 → 统计；保留月读原生热力图",
                     callback=function()
                         require("moonflow_home.heatmap").settings(function()Engine.refresh(desktop)end)
                     end}end,
@@ -48,7 +49,7 @@ end
 -- Metadata is safe during plugin discovery. Home classes and statistics load
 -- only when Moon opens its home component registry, never on reader menus.
 local function home(id,label,icon,category,module)
-    return setmetatable({id=Engine.ID.."."..id,label=label,icon=icon,category=category},
+    return setmetatable({id=Engine.ID.."."..id,label=_(label),icon=icon,category=category},
         {__index=function(_,key)return require(module)[key]end})
 end
 return {api=1,id=Engine.ID,version=Engine.VERSION,

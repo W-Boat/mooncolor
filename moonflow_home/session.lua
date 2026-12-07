@@ -44,7 +44,7 @@ end
 function M.pause()
     if M.current and not M.current.pause_at then M.current.pause_at=os.time()end
     local ai=package.loaded["moonflow_home.reading_ai"]
-    if ai then ai.cancel() end
+    if ai then ai.cancelVisible() end
     local window=package.loaded["moonflow_home.talk_window"];if window then window.close()end
 end
 function M.resume()

@@ -32,22 +32,17 @@
 local Paint=require("moonflow_home.paint")
 local Device         = require("device")
 local Geom           = require("ui/geometry")
-local GestureRange   = require("ui/gesturerange")
 local UIManager      = require("ui/uimanager")
-local InputContainer = require("ui/widget/container/inputcontainer")
+local Container      = require("ui/widget/container/widgetcontainer")
+local Modal          = require("ui.themes.widgets.modal")
+local Theme          = require("ui.themes")
 
 local AAPaint  = require("moonflow_home.aa")
 local Bubble   = require("moonflow_home.vendor.bubble")
 local Shapes   = require("moonflow_home.vendor.shapes")
 local SUIStyle = require("moonflow_home.style_adapter")
-local UI       = require("moonflow_home.ui_adapter")
 
 local Screen = Device.screen
-
--- Metrics at 100% scale, in dp.
-local ROW_PAD_DP  = 10   -- above and below the text of an answer
-local ROW_MIN_DP  = 52   -- shortest answer row
-local MARGIN_DP   = 8    -- kept free at the edges of the screen
 
 -- Most lines the opening line and an answer take; longer text is cut with an ellipsis.
 local OPENER_LINES = 3
@@ -81,16 +76,6 @@ local function paintFrame(bb, l, shape, x, y, w, h)
         Paint.rect(bb,x, y, w, h, COLOR.surface)
         Paint.border(bb,x, y, w, h, l.border, COLOR.text_primary)
     end
-end
-
--- Rectangle covering the rectangles `list`.
-local function union(list)
-    local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
-    for _i, r in ipairs(list) do
-        x1, y1 = math.min(x1, r.x), math.min(y1, r.y)
-        x2, y2 = math.max(x2, r.x + r.w), math.max(y2, r.y + r.h)
-    end
-    return Geom:new{ x = x1, y = y1, w = x2 - x1, h = y2 - y1 }
 end
 
 -- Text box for the conversation, drawn without a background so it reads over a
@@ -130,9 +115,11 @@ local function layout(opts)
     local unit, scale, faces = math.max(1, opts.unit or 1), opts.scale or 1, opts.faces
     local pixel = opts.style == "pixel"
     local border, pad, reach = Bubble.metrics(scale, opts.side ~= nil, opts.style, unit)
-    local row_pad  = math.floor(Screen:scaleBySize(ROW_PAD_DP) * scale)
-    local row_min  = math.floor(Screen:scaleBySize(ROW_MIN_DP) * scale)
-    local margin   = Screen:scaleBySize(MARGIN_DP)
+    local theme = Theme.current()
+    -- scale already includes the Moon UI scale.
+    local row_pad  = math.floor(theme.space.sm * scale)
+    local row_min  = math.floor((theme.control.height + theme.space.md) * scale)
+    local margin   = Theme.px(theme.space.sm)
     local sep_h    = math.max(1, math.floor((pixel and unit or border) / 2))
     local box_x    = opts.anchor.x + (opts.side == "left" and reach or 0)
     local box_w    = opts.anchor.w - reach
@@ -185,8 +172,6 @@ local function layout(opts)
 
     l.bubble_rect = Geom:new{ x = opts.anchor.x, y = l.bubble_y, w = opts.anchor.w, h = l.bubble_h }
     l.panel_rect  = Geom:new{ x = box_x, y = l.panel_y, w = box_w, h = l.panel_h }
-    local covered = { l.panel_rect }
-    if l.opener then covered[#covered + 1] = l.bubble_rect end
 
     -- Bubble tail, pointing at the critter. In the pixel style the shape is
     -- centred in the box, so the tail follows its edge.
@@ -198,9 +183,7 @@ local function layout(opts)
     if opts.critter_rect and opts.critter_rect.y >= 0 then
         local glyph = Shapes.glyph("question", math.max(1, unit))
         l.mark = { glyph = glyph, x = opts.critter_rect.x + opts.critter_rect.w - glyph.w, y = opts.critter_rect.y }
-        covered[#covered + 1] = Geom:new{ x = l.mark.x, y = l.mark.y, w = glyph.w, h = glyph.h }
     end
-    l.region = union(covered)
     return l
 end
 
@@ -212,136 +195,126 @@ function TalkWindow.freeLayout(lay)
         if row.inverted then row.inverted:free() end
     end
 end
-function TalkWindow.close()
-    if TalkWindow.current then TalkWindow.current:close()end
+function TalkWindow.close(owner)
+    local window = TalkWindow.current
+    if window and (not owner or window.owner == owner) then window:close() end
 end
+
+local Panel = Container:extend{}
+function Panel:paintTo(bb)
+    local COLOR, l = SUIStyle.COLOR, self.owner.lay
+
+    -- Bubble: frame, tail and opening line.
+    local text_x = l.box_x + l.inset
+    if l.opener then
+        paintFrame(bb, l, l.bubble_shape, l.box_x, l.bubble_y, l.box_w, l.bubble_h)
+        if l.paint_tail then l.paint_tail(bb) end
+        l.opener:paintTo(bb, text_x, l.bubble_y + math.floor((l.bubble_h - l.content_h) / 2))
+    end
+
+    -- Panel: the answers, the marked one inverted.
+    paintFrame(bb, l, l.panel_shape, l.box_x, l.panel_y, l.box_w, l.panel_h)
+    local answer_x = text_x + l.arrow.w + l.pad
+    local bar_inset = math.floor(l.pad / 2)   -- of the marked bar and the lines, from the frame
+    for i, row in ipairs(l.rows) do
+        local rect, text = row.rect, row.text
+        if self.owner.focus == i then
+            Paint.rect(bb,rect.x + bar_inset, rect.y, rect.w - 2 * bar_inset, rect.h, COLOR.text_primary)
+            row.inverted = row.inverted
+                or textBox(row.item.text, l.answer_face, false, l.row_w, COLOR.surface, ANSWER_LINES)
+            text = row.inverted
+            paintRects(bb, l.arrow.rects, text_x, rect.y + math.floor((rect.h - l.arrow.h) / 2), COLOR.surface)
+        end
+        text:paintTo(bb, answer_x, rect.y + math.floor((rect.h - text:getSize().h) / 2))
+        if i < #l.rows then
+            Paint.rect(bb,rect.x + bar_inset, rect.y + rect.h, rect.w - 2 * bar_inset, l.sep_h, COLOR.text_dim)
+        end
+    end
+
+    if l.mark then paintRects(bb, l.mark.glyph.rects, l.mark.x, l.mark.y, COLOR.text_primary) end
+end
+
+local Popup = Modal:extend{swipe_dismiss="off"}
+
+function Popup:init()
+    -- Moon derives the mask from covers_fullscreen. The conversation is
+    -- transparent so KOReader must still paint the widgets beneath it.
+    self.covers_fullscreen = true
+    Modal.init(self)
+    self.covers_fullscreen = false
+    self:setPanel(Panel:new{owner=self,dimen=self.dimen})
+    local has_dpad = Device.hasDPad and Device:hasDPad()
+    if has_dpad and #self.lay.rows > 0 then
+        self.focus = 1
+        self.key_events.FocusUp = { { "Up" }, event="TalkUp" }
+        self.key_events.FocusDown = { { "Down" }, event="TalkDown" }
+        self.key_events.FocusSelect = { { "Press" }, event="TalkPress" }
+    end
+end
+
+function Popup:pick(row)
+    if self.closed then return end
+    self:close()
+    require("moonflow_home.store").transaction(row.item.on_pick)
+end
+
+function Popup:onTapModal(_args, ges)
+    for _i, row in ipairs(self.lay.rows) do
+        if ges.pos:intersectWith(row.rect) then
+            self:pick(row)
+            return true
+        end
+    end
+    if not (ges.pos:intersectWith(self.lay.bubble_rect) or ges.pos:intersectWith(self.lay.panel_rect)) then
+        self:dismiss()
+    end
+    return true
+end
+
+function Popup:moveFocus(step)
+    if not self.focus then return true end
+    local row = self.lay.rows[self.focus]
+    if row.inverted then row.inverted:free(); row.inverted = nil end
+    self.focus = (self.focus - 1 + step) % #self.lay.rows + 1
+    UIManager:setDirty(self.lay.pixel and self or "all", function() return "ui", self.lay.panel_rect end)
+    return true
+end
+
+function Popup:onTalkUp() return self:moveFocus(-1) end
+function Popup:onTalkDown() return self:moveFocus(1) end
+function Popup:onTalkPress()
+    local row = self.focus and self.lay.rows[self.focus]
+    if row then self:pick(row) end
+    return true
+end
+
+function Popup:onSuspend() self:close() end
+function Popup:onSetRotationMode() self:close() end
+function Popup:onScreenResize() self:close() end
+
+function Popup:close()
+    if self.closed then return end
+    Modal.close(self)
+end
+
+function Popup:onCloseWidget()
+    if self.closed then return end
+    self.closed = true
+    if TalkWindow.current == self then TalkWindow.current = nil end
+    TalkWindow.freeLayout(self.lay)
+    Modal.onCloseWidget(self)
+end
+
 function TalkWindow.open(opts, prepared_layout)
     TalkWindow.close()
     local lay = prepared_layout or layout(opts)
-    local screen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
-    local popup = InputContainer:new{ dimen = screen }
-    popup.lay    = lay
-    local has_dpad = Device.hasDPad and Device:hasDPad()
-    popup.focus  = has_dpad and 1 or nil
-    popup.closed = false
-
-    popup.ges_events = {
-        TalkTap = { GestureRange:new{ ges = "tap", range = screen } },
-    }
-
-    function popup:close()
-        if self.closed then return end
-        self.closed = true
-        UIManager:close(self)
+    if require("ui.exit_windows").exiting then
+        TalkWindow.freeLayout(lay)
+        return nil
     end
-
-    local function pick(self, row)
-        if self.closed then return end
-        self:close()
-        require("moonflow_home.store").transaction(row.item.on_pick)
-    end
-
-    -- Picks the answer tapped; a tap on the bubble or the panel does nothing and
-    -- one anywhere else closes the window.
-    function popup:onTalkTap(_args, ges)
-        for _i, row in ipairs(self.lay.rows) do
-            if ges.pos:intersectWith(row.rect) then
-                pick(self, row)
-                return true
-            end
-        end
-        if not (ges.pos:intersectWith(self.lay.bubble_rect) or ges.pos:intersectWith(self.lay.panel_rect)) then
-            self:close()
-        end
-        return true
-    end
-
-    if Device.hasKeys and Device:hasKeys() then
-        popup.key_events = { Close = { { "Back" } } }
-        if has_dpad then
-            popup.key_events.TalkUp    = { { "Up" } }
-            popup.key_events.TalkDown  = { { "Down" } }
-            popup.key_events.TalkPress = { { "Press" } }
-        end
-    end
-
-    function popup:onClose()
-        self:close()
-        return true
-    end
-
-    -- Moves the marked answer by `step`, repainting the panel.
-    local function moveFocus(self, step)
-        local row = self.lay.rows[self.focus]
-        if row.inverted then row.inverted:free(); row.inverted = nil end
-        self.focus = (self.focus - 1 + step) % #self.lay.rows + 1
-        -- The smooth outline is translucent: repaint what lies under it first.
-        UIManager:setDirty(self.lay.pixel and self or "all", function() return "ui", self.lay.panel_rect end)
-    end
-
-    function popup:onTalkUp()
-        if self.focus then moveFocus(self, -1) end
-        return true
-    end
-
-    function popup:onTalkDown()
-        if self.focus then moveFocus(self, 1) end
-        return true
-    end
-
-    function popup:onTalkPress()
-        local row = self.focus and self.lay.rows[self.focus]
-        if row then pick(self, row) end
-        return true
-    end
-
-    -- A suspend or a change of the screen size leave the conversation behind.
-    function popup:onSuspend() self:close() end
-    function popup:onSetRotationMode() self:close() end
-    function popup:onScreenResize() self:close() end
-
-    function popup:paintTo(bb)
-        local COLOR, l = SUIStyle.COLOR, self.lay
-
-        -- Bubble: frame, tail and opening line.
-        local text_x = l.box_x + l.inset
-        if l.opener then
-            paintFrame(bb, l, l.bubble_shape, l.box_x, l.bubble_y, l.box_w, l.bubble_h)
-            if l.paint_tail then l.paint_tail(bb) end
-            l.opener:paintTo(bb, text_x, l.bubble_y + math.floor((l.bubble_h - l.content_h) / 2))
-        end
-
-        -- Panel: the answers, the marked one inverted.
-        paintFrame(bb, l, l.panel_shape, l.box_x, l.panel_y, l.box_w, l.panel_h)
-        local answer_x = text_x + l.arrow.w + l.pad
-        local bar_inset = math.floor(l.pad / 2)   -- of the marked bar and the lines, from the frame
-        for i, row in ipairs(l.rows) do
-            local rect, text = row.rect, row.text
-            if self.focus == i then
-                Paint.rect(bb,rect.x + bar_inset, rect.y, rect.w - 2 * bar_inset, rect.h, COLOR.text_primary)
-                row.inverted = row.inverted
-                    or textBox(row.item.text, l.answer_face, false, l.row_w, COLOR.surface, ANSWER_LINES)
-                text = row.inverted
-                paintRects(bb, l.arrow.rects, text_x, rect.y + math.floor((rect.h - l.arrow.h) / 2), COLOR.surface)
-            end
-            text:paintTo(bb, answer_x, rect.y + math.floor((rect.h - text:getSize().h) / 2))
-            if i < #l.rows then
-                Paint.rect(bb,rect.x + bar_inset, rect.y + rect.h, rect.w - 2 * bar_inset, l.sep_h, COLOR.text_dim)
-            end
-        end
-
-        if l.mark then paintRects(bb, l.mark.glyph.rects, l.mark.x, l.mark.y, COLOR.text_primary) end
-    end
-
-    function popup:onCloseWidget()
-        if TalkWindow.current==self then TalkWindow.current=nil end
-        local l = self.lay
-        TalkWindow.freeLayout(l)
-        UIManager:setDirty(nil, function() return "ui", l.region end)
-    end
-
+    local popup = Popup:new{lay=lay,owner=opts.owner,close_callback=opts.on_close}
     TalkWindow.current=popup
-    UIManager:show(popup, "ui", lay.region)
+    popup:show()
     return popup
 end
 

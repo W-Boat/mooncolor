@@ -177,10 +177,13 @@ function M:onActivate()
 end
 function M:onDeactivate()
     self.generation=(self.generation or 0)+1
-    require("moonflow_home.talk_window").close()
-    local ai=package.loaded["moonflow_home.reading_ai"];if ai then ai.cancel()end
+    require("moonflow_home.talk_window").close(self)
+    local ai=package.loaded["moonflow_home.reading_ai"];if ai then ai.cancel(self)end
 end
-function M:onDestroy()Companion.live[self]=nil end
+function M:onDestroy()
+    Companion.live[self]=nil
+    local ai=package.loaded["moonflow_home.reading_ai"];if ai then ai.cancel(self)end
+end
 function M:onEvent(event)
     if event~="stats_changed"and event~="shelf_changed"then return end
     if event=="shelf_changed"and self.ctx.shelf_memo then self.ctx.shelf_memo.key=nil end

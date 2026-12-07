@@ -6,7 +6,7 @@ local L=require("moonflow_home.library")
 local snapshot={identity={source_id="local",stable_id="ai-book",book={title="月读真实书名",authors="作者"}},reading_chapter_idx=4,page=30,fraction=.45}
 package.loaded["reader.context"]={
     visibleText=function(ui,page)assert(page==30);return "当前可见页：已经相遇。",page end,
-    priorText=function(ui,page,limit)assert(page==30 and limit==6000);return "此前正文：他们先读到一封信。"end,
+    priorText=function(ui,page,limit)assert(page==30 and limit==1050);return "此前正文：他们先读到一封信。"end,
 }
 local pending,request_count,cancelled,prompt= nil,0,0,nil
 package.loaded.json={encode=function(materials)
@@ -15,9 +15,9 @@ package.loaded.json={encode=function(materials)
 end}
 local configured=true
 package.loaded.ai={isConfigured=function()return configured end,
-    priorSummaries=function(id,index,count)assert(id.stable_id=="ai-book"and index==4 and count==5);return "仅1至3章的摘要"end,
+    priorSummaries=function(id,index,count)assert(id.stable_id=="ai-book"and index==4 and count==2);return "仅2至3章的摘要"end,
     jsonExtract=function(messages,opts,cb)
-        assert(opts.max_tokens==1800 and opts.localize)
+        assert(opts.max_tokens==550 and opts.localize)
         assert(messages[1].content:find("不推断后续剧情",1,true))
         request_count=request_count+1;pending=cb;return {cancel=function()cancelled=cancelled+1 end}
     end}
@@ -34,7 +34,7 @@ check("ai-reuses-moon-provider-read-position-and-prior-summaries",function()
     O.set("critter_ai",true);Reading.capture({},snapshot)
     assert(Reading.snapshot.title=="月读真实书名"and Reading.snapshot.percent==45)
     assert(Reading.request(c,false));assert(request_count==1 and Window.current)
-    assert(prompt.title=="月读真实书名"and prompt.current_page:find("已经相遇",1,true)and prompt.prior_chapter_summaries=="仅1至3章的摘要")
+    assert(prompt.title=="月读真实书名"and prompt.current_page:find("已经相遇",1,true)and prompt.prior_chapter_summaries=="仅2至3章的摘要")
     pending(payload)
     assert(Window.current and Window.current.lay.opener)
     assert(#Window.current.lay.rows==3)
@@ -48,6 +48,22 @@ check("ai-unchanged-position-cache-and-single-passive-generation",function()
     assert(Companion.ai_exchange and Companion.shown.phrase.text==payload.opener)
     c:interact();assert(Window.current)
     Window.close()
+end)
+check("ai-daily-cap-survives-module-reload-and-cancellation-is-owner-scoped",function()
+    local second={ctx={shelf_memo={key="other",recent={source_id="local",stable_id="ai-second",title="另一本书"}}},
+        active=true,slot={}}
+    local third={ctx={shelf_memo={key="third",recent={source_id="local",stable_id="ai-third",title="第三本书"}}},
+        active=true,slot={}}
+    assert(Reading.request(second,false,true))
+    local second_request=second.ai_request
+    Reading.cancel(c)
+    assert(second.ai_request==second_request and saved.critter_ai_day==os.date("%Y-%m-%d"))
+    local before=request_count
+    local reloaded=dofile(PLUGIN_ROOT.."/moonflow_home/reading_ai.lua")
+    assert(not reloaded.request(third,false,true)and request_count==before)
+    Reading.cancel(second)
+    assert(not second.ai_request)
+    O.set("critter_ai_day","")
 end)
 check("ai-cancelled-popup-drops-late-response-and-hides-background-answers",function()
     assert(Reading.request(c,true));local cb=pending;local before=cancelled
@@ -71,6 +87,9 @@ check("anchored-original-popup-keeps-critter-and-bubble-coordinates",function()
     assert(window.lay.bubble_y==anchor.y and window.lay.bubble_rect.x==anchor.x)
     assert(window.lay.mark and window.lay.panel_y~=window.lay.bubble_y)
     assert(not window.items and not window.title,"conversation must not be a Sheet")
+    local Modal=require("ui.themes.widgets.modal")
+    assert(window.paintTo==Modal.paintTo and window.handleEvent==Modal.handleEvent)
+    assert(not window.covers_fullscreen and not window._mask)
     Window.close();c:destroy()
 end)
 check("all-companion-options-are-native-moon-settings-rows",function()
@@ -156,7 +175,7 @@ check("moon-home-layout-keeps-following-component-outside-answers",function()
     assert(home.visible[next.id] and next.slot.painted.y>oldY)
     assert(popup.lay.panel_rect.y+popup.lay.panel_rect.h<=next.slot.painted.y)
     assert(owner.bubble.suppress and placements[1].height==120)
-    popup:paintTo(canvas)
+    popup:paintTo(canvas,0,0)
     Window.close()
     assert(next.slot.painted.y==oldY and not owner.bubble.suppress and home.page==1)
 

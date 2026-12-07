@@ -1,0 +1,91 @@
+-- Extension-owned catalog, selected using KOReader's gettext language.
+-- Keep moonflow's messages out of Moon's shared gettext catalog.
+local GetText=require("gettext")
+local en={
+    ["尚未接入月读"]="Moon integration is unavailable.",
+    ["底栏增强已启用"]="Navigation styles are enabled.",
+    ["已关闭"]="Disabled",
+    ["moonflow 需要安装并启用月读。"]="Install and enable Moon to use moonflow.",
+    ["月读 → 设置 → 桌面 → moonflow。"]="Moon → Settings → Desktop → moonflow.",
+    ["在首页编辑中可添加像素伴侣与热力图。"]="Add the reading companion or heatmap from the home editor.",
+    ["伴侣区域太窄，增大组件宽度后可展开对话。"]="Widen the companion card to open the conversation.",
+    ["当前首页空间不足，请增大伴侣可用区域或减小文字。"]="Give the companion more room or reduce its text size.",
+    ["再聊一个已读内容的问题"]="Ask another reading question",
+    ["当前月读版本不支持伴侣 AI，请更新月读。"]="Update Moon to use the AI reading companion.",
+    ["请先在月读设置 → 智能中配置 AI"]="Configure AI in Moon’s AI settings first.",
+    ["先打开一本书，伴侣才能围绕已读内容提问"]="Open a book before asking the companion about your reading.",
+    ["我想想这段……"]="Let me think about that passage…",
+    ["这次没想好，先继续读吧。"]="I couldn’t think of a question this time.",
+    ["伴侣 · 月读 AI 阅读联动"]="Companion · Moon AI",
+    ["启用 AI 读书对话"]="Enable AI reading conversations",
+    ["回到首页时生成读书提问"]="Generate a question on the home screen",
+    ["使用月读「智能」的 AI 服务。自动提问每天最多一次，只发送短段已读内容和最近两章摘要。"]=
+        "Uses Moon’s AI service. An automatic question runs at most once per day using short excerpts and summaries of up to two previous chapters.",
+    ["像素读书伴侣"]="Pixel reading companion",
+    ["阅读热力图"]="Reading heatmap",
+    ["阅读热力图 · SimpleUI"]="Reading heatmap · SimpleUI",
+    ["正在读取阅读记录…"]="Loading reading history…",
+    ["部分阅读统计暂不可用"]="Some reading statistics are unavailable.",
+    ["%s 至 %s · %d 分钟"]="%s to %s · %d min",
+    ["更早"]="Older",
+    ["较新"]="Newer",
+    ["关闭"]="Close",
+    ["取消"]="Cancel",
+    ["每日阅读"]="Daily reading",
+    ["星期 × 时段"]="Weekday × hour",
+    ["伴侣 · 角色与气泡"]="Companion · Character and speech bubble",
+    ["伴侣 · 台词来源与反应"]="Companion · Dialogue sources and reactions",
+    ["伴侣 · 台词话题"]="Companion · Dialogue topics",
+    ["伴侣 · 首页布局"]="Companion · Home layout",
+    ["伴侣 · 文字"]="Companion · Text",
+    ["伴侣 · 阅读目标"]="Companion · Reading goals",
+    ["伴侣 · 快捷面板"]="Companion · Quick panel",
+    ["伴侣 · 自定义素材"]="Companion · Custom assets",
+}
+local traditional={
+    ["尚未接入月读"]="尚未接入月讀",
+    ["底栏增强已启用"]="底欄增強已啟用",
+    ["已关闭"]="已關閉",
+    ["moonflow 需要安装并启用月读。"]="moonflow 需要安裝並啟用月讀。",
+    ["月读 → 设置 → 桌面 → moonflow。"]="月讀 → 設定 → 桌面 → moonflow。",
+    ["在首页编辑中可添加像素伴侣与热力图。"]="在首頁編輯中可新增像素伴侶與熱力圖。",
+    ["伴侣区域太窄，增大组件宽度后可展开对话。"]="伴侶區域太窄，增大元件寬度後即可展開對話。",
+    ["当前首页空间不足，请增大伴侣可用区域或减小文字。"]="目前首頁空間不足，請增大伴侶可用區域或縮小文字。",
+    ["再聊一个已读内容的问题"]="再聊一個已讀內容的問題",
+    ["当前月读版本不支持伴侣 AI，请更新月读。"]="目前月讀版本不支援伴侶 AI，請更新月讀。",
+    ["请先在月读设置 → 智能中配置 AI"]="請先在月讀設定 → 智慧中設定 AI",
+    ["先打开一本书，伴侣才能围绕已读内容提问"]="先開啟一本書，伴侶才能針對已讀內容提問",
+    ["我想想这段……"]="我想想這段……",
+    ["这次没想好，先继续读吧。"]="這次沒想好，先繼續讀吧。",
+    ["伴侣 · 月读 AI 阅读联动"]="伴侶 · 月讀 AI 閱讀連動",
+    ["启用 AI 读书对话"]="啟用 AI 讀書對話",
+    ["回到首页时生成读书提问"]="回到首頁時產生讀書提問",
+    ["使用月读「智能」的 AI 服务。自动提问每天最多一次，只发送短段已读内容和最近两章摘要。"]=
+        "使用月讀「智慧」的 AI 服務。自動提問每天最多一次，只傳送短段已讀內容和最近兩章摘要。",
+    ["像素读书伴侣"]="像素讀書伴侶",
+    ["阅读热力图"]="閱讀熱力圖",
+    ["阅读热力图 · SimpleUI"]="閱讀熱力圖 · SimpleUI",
+    ["正在读取阅读记录…"]="正在讀取閱讀紀錄…",
+    ["部分阅读统计暂不可用"]="部分閱讀統計暫時無法使用。",
+    ["%s 至 %s · %d 分钟"]="%s 至 %s · %d 分鐘",
+    ["较新"]="較新",
+    ["关闭"]="關閉",
+    ["每日阅读"]="每日閱讀",
+    ["星期 × 时段"]="星期 × 時段",
+    ["伴侣 · 角色与气泡"]="伴侶 · 角色與氣泡",
+    ["伴侣 · 台词来源与反应"]="伴侶 · 台詞來源與反應",
+    ["伴侣 · 台词话题"]="伴侶 · 台詞話題",
+    ["伴侣 · 首页布局"]="伴侶 · 首頁配置",
+    ["伴侣 · 文字"]="伴侶 · 文字",
+    ["伴侣 · 阅读目标"]="伴侶 · 閱讀目標",
+    ["伴侣 · 快捷面板"]="伴侶 · 快捷面板",
+    ["伴侣 · 自定义素材"]="伴侶 · 自訂素材",
+}
+
+return function(message)
+    if type(GetText)~="table"then return GetText(message)end
+    local lang=GetText.current_lang or ""
+    if lang:match("^zh_TW")or lang:match("^zh_HK")then return traditional[message]or GetText(message)end
+    if lang==""or lang=="C"or lang:match("^en")then return en[message]or GetText(message)end
+    return GetText(message)
+end

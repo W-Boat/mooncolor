@@ -89,7 +89,10 @@ function M.talk(owner)
         local anchor=owner.bubble and owner.bubble.anchor
         if not anchor then
             local T=require("ui.themes");local screen=require("device").screen
-            anchor={x=T.px(12),y=T.px(60),w=screen:getWidth()-T.px(24),h=T.px(110)}
+            local t=T.current()
+            local margin=T.px(t.space.md)
+            anchor={x=margin,y=T.px(t.control.height+t.space.lg),w=screen:getWidth()-2*margin,
+                h=T.px(2*t.control.height+t.space.lg)}
         end
         return require("moonflow_home.vendor.talk").open{
             owner=owner,

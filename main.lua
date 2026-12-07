@@ -12,15 +12,24 @@ function Moonflow:init()
 end
 function Moonflow:addToMainMenu(items)
     items.moonflow={text="moonflow",sorting_hint="more_tools",callback=function()
-        local Engine=require("moonflow_engine");Engine.install()
-        require("ui/uimanager"):show(require("ui/widget/infomessage"):new{
-            text="moonflow "..Engine.VERSION.."\n"..Engine.status()
-                .."\n\n月读 → 设置 → 桌面 → moonflow。\n像素伴侣与热力图：在首页编辑中按需添加。"})
+        local Engine=require("moonflow_engine")
+        local _=require("moonflow_home.l10n")
+        local installed=Engine.install()
+        local ok,Viewer=pcall(require,"ui.themes.widgets.text_viewer")
+        if ok then
+            Viewer:new{title="moonflow "..Engine.VERSION,fullscreen=false,
+                text=_(Engine.status()).."\n\n".._("月读 → 设置 → 桌面 → moonflow。")
+                    .."\n".._("在首页编辑中可添加像素伴侣与热力图。")}:show()
+        elseif not installed then
+            require("ui/uimanager"):show(require("ui/widget/infomessage"):new{
+                text=_("moonflow 需要安装并启用月读。")})
+        end
     end}
 end
 function Moonflow:onReaderReady()
-    local Engine=package.loaded.moonflow_engine
-    if Engine and Engine.attachSidebar then Engine.attachSidebar()end
+    local Engine=require("moonflow_engine")
+    if not Engine.install()then return end
+    if Engine.attachSidebar then Engine.attachSidebar()end
     require("moonflow_home.panel").attach(false)
     require("moonflow_home.session").open(self.ui)
 end

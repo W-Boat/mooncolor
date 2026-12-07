@@ -72,7 +72,7 @@ function M.plot(data,mode,w,h,heading,detail)
         -- At very narrow widths shrink gaps too, keeping every cell in bounds.
         local stride=size+gap
         if gutter+(count-1)*stride+size>w then gap=0;stride=size;gutter=math.max(0,w-count*size)end
-        if detail then foot_y=math.min(foot_y,top+lh+gap+7*stride+Theme.px(8))end
+        if detail then foot_y=math.min(foot_y,top+lh+gap+7*stride+Theme.px(t.space.sm))end
         local peak=0;for _,col in ipairs(columns)do for _,d in ipairs(col)do if d.in_range then peak=math.max(peak,d.seconds)end end end
         local last_label=-10000
         for column,col in ipairs(columns)do

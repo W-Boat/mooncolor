@@ -12,6 +12,7 @@ local Center=require("ui/widget/container/centercontainer")
 local Geom=require("ui/geometry")
 local Data=require("moonflow_home.data")
 local Heatmap=require("moonflow_home.heatmap")
+local _=require("moonflow_home.l10n")
 
 local Detail=Modal:extend{covers_fullscreen=true,swipe_dismiss="off",page=0}
 
@@ -22,25 +23,25 @@ end
 
 function Detail:updateView()
     local w,h=self.dimen.w,self.dimen.h
-    local pad=math.min(Theme.px(18),math.floor(w*.045),math.floor(h*.045))
+    local pad=math.min(Theme.px(self.theme.space.lg),math.floor(w*.045),math.floor(h*.045))
     local inner=w-2*pad
     local group=Vertical:new{align="left",
-        Text.line("title","阅读热力图",{width=inner}),
+        Text.line("title",_("阅读热力图"),{width=inner}),
         VSpan:new{width=pad},
     }
-    local message="正在读取阅读记录…"
+    local message=_("正在读取阅读记录…")
     local data=self.snapshot and Data.historyPage(self.snapshot,self.page)
     if data then
-        message=string.format("%s 至 %s · %d 分钟",
+        message=string.format(_("%s 至 %s · %d 分钟"),
             os.date("%Y-%m-%d",data.start),data.day,math.floor(data.total/60))
-        if data.error then message="部分阅读统计暂不可用"end
+        if data.error then message=_("部分阅读统计暂不可用")end
     end
     group[#group+1]=Text.line("body",message,{width=inner})
     group[#group+1]=VSpan:new{width=pad}
     local buttons=self:buttonRow({
-        {text="更早",enabled=data and data.has_older or false,callback=function()self:turn(1)end},
-        {text="较新",enabled=self.page>0,callback=function()self:turn(-1)end},
-        {text="关闭",callback=function()self:close()end},
+        {text=_("更早"),enabled=data and data.has_older or false,callback=function()self:turn(1)end},
+        {text=_("较新"),enabled=self.page>0,callback=function()self:turn(-1)end},
+        {text=_("关闭"),callback=function()self:close()end},
     },inner)
     local height=math.max(1,h-2*pad-group:getSize().h-buttons:getSize().h-pad)
     local charts
@@ -48,16 +49,16 @@ function Detail:updateView()
         if w>h then
             local left=math.floor((inner-pad)/2)
             charts=Horizontal:new{align="top",
-                Heatmap.plot(data,"calendar",left,height,"每日阅读",true),
+                Heatmap.plot(data,"calendar",left,height,_("每日阅读"),true),
                 HSpan:new{width=pad},
-                Heatmap.plot(data,"hours",inner-pad-left,height,"星期 × 时段",true),
+                Heatmap.plot(data,"hours",inner-pad-left,height,_("星期 × 时段"),true),
             }
         else
             local top=math.floor((height-pad)/2)
             charts=Vertical:new{align="left",
-                Heatmap.plot(data,"calendar",inner,top,"每日阅读",true),
+                Heatmap.plot(data,"calendar",inner,top,_("每日阅读"),true),
                 VSpan:new{width=pad},
-                Heatmap.plot(data,"hours",inner,height-pad-top,"星期 × 时段",true),
+                Heatmap.plot(data,"hours",inner,height-pad-top,_("星期 × 时段"),true),
             }
         end
     else

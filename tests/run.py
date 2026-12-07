@@ -5,6 +5,21 @@ from lupa.luajit21 import LuaRuntime
 ROOT=Path(__file__).resolve().parents[1]
 MOON=Path(os.environ['MOON_TEST_SOURCE']).resolve()
 lua=LuaRuntime(unpack_returned_tuples=True)
+standalone=LuaRuntime()
+standalone.globals().PLUGIN_ROOT=ROOT.as_posix()
+standalone.execute('''
+package.path=PLUGIN_ROOT.."/?.lua;"..package.path
+package.loaded["ui/widget/container/widgetcontainer"]={extend=function(_,class)return class end}
+package.loaded["ui/uimanager"]={nextTick=function(_,fn)fn()end}
+local plugin=dofile(PLUGIN_ROOT.."/main.lua")
+plugin:init()
+plugin:onReaderReady()
+plugin:onSuspend()
+plugin:onResume()
+plugin:onCloseDocument()
+plugin:onExit()
+assert(not package.loaded["moonflow_home.panel"] and not package.loaded["moonflow_home.session"])
+''')
 paths=[MOON/'tests/?.lua',MOON/'book.koplugin/?.lua',MOON/'book.koplugin/?/init.lua',ROOT/'?.lua']
 lua.execute('package.path='+json.dumps(';'.join(p.as_posix()for p in paths)+';')+'..package.path')
 lua.globals().PLUGIN_ROOT=ROOT.as_posix()

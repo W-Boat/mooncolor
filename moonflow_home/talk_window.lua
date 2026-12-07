@@ -3,8 +3,9 @@ local Original=require("moonflow_home.vendor.talk_window")
 local UI=require("ui/uimanager")
 local Theme=require("ui.themes")
 local M={}
+local _=require("moonflow_home.l10n")
 
-function M.close()Original.close()end
+function M.close(owner)Original.close(owner)end
 function M.open(opts)
     Original.close()
     local owner=opts.owner
@@ -12,8 +13,9 @@ function M.open(opts)
     local hosted=owner and owner.home and desktop and type(desktop.updateView)=="function"and not owner.panel
     local previous_page = hosted and owner.home.page
     local prepared_layout
-    if opts.anchor.w < Theme.px(88) then
-        require("ui.themes.widgets.toast"):new{text="伴侣区域太窄，增大组件宽度后可展开对话。"}:show()
+    local t=Theme.current()
+    if opts.anchor.w < Theme.px(t.control.height*2+t.space.sm) then
+        require("ui.themes.widgets.toast"):new{text=_("伴侣区域太窄，增大组件宽度后可展开对话。")}:show()
         return nil
     end
     local function restore()
@@ -79,17 +81,18 @@ function M.open(opts)
         if prepared_layout.panel_y + prepared_layout.panel_h > limit then
             Original.freeLayout(prepared_layout)
             restore()
-            require("ui.themes.widgets.toast"):new{text="当前首页空间不足，请增大伴侣可用区域或减小文字。"}:show()
+            require("ui.themes.widgets.toast"):new{text=_("当前首页空间不足，请增大伴侣可用区域或减小文字。")}:show()
             return nil
         end
     end
+    local on_close=opts.on_close
+    opts.on_close=function()
+        restore()
+        if on_close then on_close()end
+    end
     local ok, popup = pcall(Original.open, opts, prepared_layout)
     if not ok then restore();error(popup, 0) end
-    local close=popup.onCloseWidget
-    function popup:onCloseWidget()
-        close(self)
-        restore()
-    end
+    if not popup then restore()end
     return popup
 end
 return setmetatable(M,{__index=function(_,key)return Original[key]end})
