@@ -1,6 +1,6 @@
 """Native Moon widget integration tests; no emulator or hardware claims."""
 from pathlib import Path
-import os,json
+import os,json,tempfile
 from lupa.luajit21 import LuaRuntime
 ROOT=Path(__file__).resolve().parents[1]
 MOON=Path(os.environ['MOON_TEST_SOURCE']).resolve()
@@ -8,10 +8,16 @@ lua=LuaRuntime(unpack_returned_tuples=True)
 paths=[MOON/'tests/?.lua',MOON/'book.koplugin/?.lua',MOON/'book.koplugin/?/init.lua',ROOT/'?.lua']
 lua.execute('package.path='+json.dumps(';'.join(p.as_posix()for p in paths)+';')+'..package.path')
 lua.globals().PLUGIN_ROOT=ROOT.as_posix()
+scratch=tempfile.TemporaryDirectory(prefix='moonflow-tests-',dir=ROOT.parent)
+lua.globals().TEST_SETTINGS=scratch.name.replace('\\','/')
+lua.globals().host_attr=lambda p,key: ('directory'if Path(p).is_dir()else 'file'if Path(p).is_file()else None)if key=='mode'else (int(Path(p).stat().st_mtime)if Path(p).exists()else None)
+lua.globals().host_list=lambda p: lua.table_from([x.name for x in Path(p).iterdir()])
+lua.globals().host_mkdir=lambda p: Path(p).mkdir(parents=True,exist_ok=True)
 KOREADER=Path(os.environ.get('KOREADER_TEST_SOURCE',ROOT.parent/'koreader-2026.07/frontend')).resolve()
 lua.globals().KOREADER_ROOT=KOREADER.as_posix()if KOREADER.exists()else None
 lua.execute('''
 Kit=require("support.widget_stubs");Kit.install("paper")
+Kit.sections.home={}
 -- Use KOReader's real centering and group layout when source is available.
 if KOREADER_ROOT then
     require("ui/bidi").mirroredUILayout=function()return false end
@@ -26,17 +32,30 @@ Kit.canvas=function()
     bb.paintRect=bb.paintRect or function(self,x,y,w,h,color)
         self.ops[#self.ops+1]={op="rect",x=x,y=y,w=w,h=h,color=color}
     end
+    bb.paintRectRGB32=bb.paintRectRGB32 or function(self,x,y,w,h,color)
+        self.ops[#self.ops+1]={op="rect",x=x,y=y,w=w,h=h,c=color,rgb=true}
+    end
     return bb
 end
 BB=require("ffi/blitbuffer");Device=require("device")
+BB.new=BB.new or function()
+    return {fill=function()end,setPixel=function()end}
+end
 BB.Color8=function(v)assert(type(v)=="number"and v>=0 and v<=255,"RGB leaked to gray");return v end
 saved={navbar_labels=false,navbar_style="line",loading_screen=true,auto_update_check=true};saves=0
 local Settings=require("utils.settings")
-Settings.getSource=function(id)assert(id=="ext.mooncolor");return saved end
-Settings.saveSource=function(id)assert(id=="ext.mooncolor");saves=saves+1 end
+Settings.getSource=function(id)if id=="ext.mooncolor"then return {}end;assert(id=="ext.moonflow");return saved end
+Settings.saveSource=function(id)assert(id=="ext.moonflow");saves=saves+1 end
 package.loaded["utils.night"]={on=function()return test_night==true end}
 package.loaded["utils.paths"]={}
-package.loaded["libs/libkoreader-lfs"]={currentdir=function()return "/test"end}
+package.loaded["libs/libkoreader-lfs"]={currentdir=function()return "/test"end,
+    attributes=function(path,key)return host_attr(path,key)end,
+    dir=function(path)local list=host_list(path);local i=0;return function()i=i+1;return list[i]end end}
+package.loaded.datastorage={getSettingsDir=function()return TEST_SETTINGS end}
+local util=package.loaded.util or {};package.loaded.util=util
+util.makePath=function(path)host_mkdir(path)end
+package.loaded.random={}
+package.loaded.logger={warn=function()end}
 package.loaded["ui/widget/imagewidget"]={new=function(_,opts)
     opts.getSize=function(self)return {w=self.width,h=self.height}end
     opts.paintTo=function()end
@@ -45,7 +64,7 @@ end}
 package.loaded["ui.exit_windows"]={exiting=false}
 package.loaded["ui.guard"]={call=function(_,fn,...)local ok,a=pcall(fn,...);assert(ok,a);return ok,a end}
 -- Detect accidental reintroduction of removed features during installation.
-local blocked={"mooncolor_loading","mooncolor_update","mooncolor_install","moonflow_tools",
+local blocked={"moonflow_loading","moonflow_update","moonflow_install","moonflow_tools",
     "apps/reader/readerui","apps/reader/modules/readerrolling","online.hitokoto","http.request","workers.job"}
 for _,name in ipairs(blocked)do package.preload[name]=function()error("removed dependency: "..name)end end
 local UI=require("ui/uimanager")
@@ -53,7 +72,7 @@ Theme=require("ui.themes");Tabbar=require("ui.themes.widgets.tabbar")
 original={theme=Theme.current,bb=BB.Color8,box=require("ui.themes.widgets.box").paintTo,
     dirty=UI.setDirty,close=UI.close,widget=Tabbar.widget,height=Tabbar.height,
     plain=Tabbar.plain,plainHeight=Tabbar.plainHeight}
-Engine=require("mooncolor_engine");assert(Engine.install(),Engine.error)
+Engine=require("moonflow_engine");assert(Engine.install(),Engine.error)
 results={}
 function check(name,fn)
     local ok,err=pcall(fn);assert(ok,name..": "..tostring(err))
@@ -71,8 +90,10 @@ end
 ''')
 lua.execute((ROOT/'tests/navigation.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/home.lua').read_text(encoding='utf-8'))
+lua.execute((ROOT/'tests/companion.lua').read_text(encoding='utf-8'))
+lua.execute((ROOT/'tests/reading_ai.lua').read_text(encoding='utf-8'))
 results=[dict(x.items())for x in lua.globals().results.values()]
-report={'version':'3.2.0','passed':len(results),'moon_source':MOON.as_posix(),'koreader_layout_source':KOREADER.as_posix()if KOREADER.exists()else None,'cases':results,
+report={'version':'3.3.0','passed':len(results),'moon_source':MOON.as_posix(),'koreader_layout_source':KOREADER.as_posix()if KOREADER.exists()else None,'cases':results,
     'limitations':'Real Moon widgets with device/font/canvas stubs; no on-device timing or waveform measurements.'}
 (ROOT/'test-results.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(f'{len(results)} navigation and home integration checks passed')

@@ -1,0 +1,112 @@
+-- Shared full SimpleUI companion state; no background timer or global repaint.
+local M={live=setmetatable({},{__mode="k"}),revision=0}
+local Store=require("moonflow_home.store")
+local Settings=require("moonflow_home.vendor.settings")
+local Mood=require("moonflow_home.vendor.mood")
+local Phrases=require("moonflow_home.vendor.phrases")
+local Reactions=require("moonflow_home.vendor.reactions")
+local Challenge=require("moonflow_home.vendor.challenge")
+local function phraseOptions()
+    local source=Settings.source();local enabled={};local parts={source,Settings.pick()or "",Settings.userName()or ""}
+    for _,cat in ipairs(Phrases.CATEGORIES)do enabled[cat.id]=Settings.categoryOn(cat.id);parts[#parts+1]=tostring(enabled[cat.id])end
+    local custom,mtime
+    if source~="builtin"then custom,mtime=Phrases.loadCustom(require("moonflow_home.vendor.assets").phrasesFile())end
+    parts[#parts+1]=tostring(mtime)
+    return {builtin=source~="custom",enabled=enabled,custom=custom},table.concat(parts,"|")
+end
+function M.notify()
+    M.revision=M.revision+1
+    for c in pairs(M.live)do if c.active and c.slot then c:refresh()else c.pending=true end end
+end
+function M.reply(reply)
+    M.ai_exchange=nil
+    M.shown={phrase=reply,at=os.time(),sticky=true}
+    M.notify()
+end
+function M.prepare(facts,device)
+    return Store.transaction(function()
+        local day=os.date("%Y-%m-%d")
+        Mood.update(day,facts.stats_fresh and facts.today_secs or nil,facts.daily_goal_secs)
+        Reactions.observe(day)
+        if device and Settings.reactionsOn()then
+            local ok,capacity,charging=pcall(function()
+                local p=require("device"):getPowerDevice();return p:getCapacity(),p:isCharging()
+            end)
+            if ok then Reactions.observeDevice(capacity,charging==true)end
+        end
+        if facts.stats_fresh then
+            local challenge=Challenge.read()
+            if challenge and not challenge.credited then
+                local next=Challenge.evaluated(challenge,facts)
+                if next.done then
+                    Mood.write(Mood.reward(Mood.read(),5));Challenge.write(Challenge.credited(next))
+                    Reactions.record("challenge_done",{kind=next.kind})
+                end
+            end
+            facts.challenge=Challenge.facts(Challenge.read(),facts,os.time(),math.random)
+            local best=tonumber(Store:get("simpleui_critter_best_streak"))
+            if best==nil or facts.longest_streak and facts.longest_streak>best then
+                Store:setNoFlush("simpleui_critter_best_streak",facts.longest_streak or 0)
+                if best and facts.streak>=3 and facts.streak>=facts.longest_streak then Store:setNoFlush("simpleui_critter_best_streak_day",day)end
+            end
+            facts.streak_record=Store:get("simpleui_critter_best_streak_day")==day
+            facts.streak_milestone=({[7]=true,[14]=true,[30]=true,[50]=true,[100]=true,[365]=true})[facts.streak or 0]
+        end
+        return facts
+    end)
+end
+function M.phrase(facts,force)
+    return Store.transaction(function()
+        local opts,signature=phraseOptions()
+        local now=os.time();local last=M.shown
+        local holding=last and last.sticky and now-last.at<1200
+        if not force and not holding and Settings.reactionsOn()then
+            local reaction=Reactions.peek()
+            local line=reaction and require("moonflow_home.vendor.reaction_lines").pick(reaction.kind,reaction.data,Mood.tier(Mood.read().score),Settings.pick())
+            if line then Reactions.take();M.shown={phrase=line,at=now,sticky=true};return line end
+        end
+        local token=(facts.streak_record or facts.streak_milestone)and(os.date("%Y-%m-%d")..":"..tostring(facts.streak))or nil
+        local due=token and Store:get("simpleui_critter_celebrated")~=token
+        if not force and last and now-last.at<1200 then
+            if holding then return last.phrase end
+            if last.signature==signature and not due then
+                local kept=Phrases.refresh(last.phrase,facts)
+                if kept then M.shown.phrase=kept;return kept end
+            end
+        end
+        local phrase=Phrases.pick(facts,opts,due)
+        if due and phrase and phrase.source and phrase.source.celebrate then Store:setNoFlush("simpleui_critter_celebrated",token)end
+        M.shown={phrase=phrase,at=now,signature=signature}
+        return phrase
+    end)
+end
+function M.talk(owner)
+    if M.ai_exchange and owner.phrase and owner.phrase.text==M.ai_exchange.opener then
+        return require("moonflow_home.reading_ai").show(owner,M.ai_exchange)
+    end
+    return Store.transaction(function()
+        local facts=M.prepare(owner.facts or require("moonflow_home.facts").blank(),false)
+        local anchor=owner.bubble and owner.bubble.anchor
+        if not anchor then
+            local T=require("ui.themes");local screen=require("device").screen
+            anchor={x=T.px(12),y=T.px(60),w=screen:getWidth()-T.px(24),h=T.px(110)}
+        end
+        return require("moonflow_home.vendor.talk").open{
+            owner=owner,
+            anchor=anchor,critter_rect=owner.critter_rect,unit=owner.bubble and owner.bubble.unit or require("ui.themes").px(2),
+            scale=require("ui.themes").scale()/100*require("moonflow_home.options").get(owner.panel and "critter_panel_scale"or "critter_scale")/100,
+            facts=facts,side=owner.panel and require("moonflow_home.options").get("critter_panel_side")or require("moonflow_home.options").get("critter_side"),
+            style=Settings.bubbleStyle(),faces={message=require("moonflow_home.fonts").face(false),message_bold=require("moonflow_home.options").get("critter_text_bold"),answer=require("moonflow_home.fonts").face(false)},
+            library=require("moonflow_home.library").controller(owner.ctx),
+            on_accept=function(offer)
+                if not facts.stats_fresh then return end
+                local challenge=Challenge.accept(offer,facts,os.time(),Challenge.read())
+                if challenge then Challenge.write(challenge);facts.challenge=Challenge.facts(challenge,facts,os.time(),math.random)end
+            end,
+            on_reply=M.reply,
+            on_ai=require("moonflow_home.options").get("critter_ai")and function()require("moonflow_home.reading_ai").request(owner,true)end or nil,
+            on_other=function()M.phrase(facts,true);M.notify()end,
+        }
+    end)
+end
+return M

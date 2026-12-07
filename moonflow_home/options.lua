@@ -3,19 +3,32 @@ M.characters={{"suey","小猫 Suey"},{"chonk","猫王 Chonk"},{"tulu","触手 Tu
     {"frankie","科学怪人 Frankie"},{"vlad","吸血鬼 Vlad"},{"sholmes","侦探 Sholmes"},
     {"argos","小狗 Argos"},{"hazel","女巫 Hazel"}}
 M.modes={{"calendar","SimpleUI 日历方格"},{"hours","SimpleUI 星期 × 时段"},{"bars","SimpleUI 小时柱图"}}
-local defaults={critter="suey",critter_side="left",critter_goal=15,heatmap_mode="calendar",heatmap_weeks=12,heatmap_legend=true}
-local allowed={critter={},critter_side={left=true,right=true},critter_goal={[10]=true,[15]=true,[20]=true,[30]=true},
+local defaults={critter="suey",critter_side="left",critter_goal=15,critter_annual_goal=12,critter_align="center",critter_scale=100,
+    critter_font="pixel",critter_detail_font="pixel",critter_text_size=100,critter_detail_size=100,critter_text_bold=true,critter_detail_bold=false,
+    critter_panel=false,critter_panel_side="left",critter_panel_align="center",critter_panel_scale=100,
+    critter_ai=false,critter_ai_auto=false,
+    heatmap_mode="calendar",heatmap_weeks=12,heatmap_legend=true}
+local allowed={critter_side={left=true,right=true},critter_align={left=true,center=true,right=true},
+    critter_panel_side={left=true,right=true},critter_panel_align={left=true,center=true,right=true},
     heatmap_mode={calendar=true,hours=true,bars=true},heatmap_weeks={[4]=true,[8]=true,[12]=true,[26]=true}}
-for _,c in ipairs(M.characters)do allowed.critter[c[1]]=true end
+local ranges={critter_goal={0,1440},critter_annual_goal={0,10000},critter_scale={50,200},critter_panel_scale={50,200},
+    critter_text_size={50,200},critter_detail_size={50,200}}
+local function valid(key,value)
+    if defaults[key]==nil or type(value)~=type(defaults[key])then return false end
+    if allowed[key]and not allowed[key][value]then return false end
+    if ranges[key]then local range=ranges[key];return value==value and value==math.floor(value)and value>=range[1]and value<=range[2]end
+    if key=="critter"or key=="critter_font"or key=="critter_detail_font"then return value~=""and #value<=512 end
+    return true
+end
 function M.get(key)
-    local v=require("utils.settings").getSource("ext.mooncolor")[key]
-    if type(v)~=type(defaults[key])or(allowed[key]and not allowed[key][v])then return defaults[key]end
+    local v=require("utils.settings").getSource("ext.moonflow")[key]
+    if not valid(key,v)then return defaults[key]end
     return v
 end
 function M.set(key,value)
-    if defaults[key]==nil or type(value)~=type(defaults[key])or(allowed[key]and not allowed[key][value])then return false end
+    if not valid(key,value)then return false end
     if M.get(key)==value then return false end
-    local S=require("utils.settings");S.getSource("ext.mooncolor")[key]=value;S.saveSource("ext.mooncolor")
+    local S=require("utils.settings");S.getSource("ext.moonflow")[key]=value;S.saveSource("ext.moonflow")
     return true
 end
 function M.choose(title,key,choices,changed)

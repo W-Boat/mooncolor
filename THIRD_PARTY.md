@@ -27,17 +27,24 @@ Adapted parts:
   in `moonflow_home/vendor/heatmap.lua`. Batch rectangle rendering, weekday/month
   labels and the five-level legend are adapted in `moonflow_home/heatmap.lua`.
 - `modules/critter/sui_sprite.lua`: integer nearest-neighbour enlargement is
-  adapted in `moonflow_home/sprite.lua`, with a six-entry bounded bitmap cache.
+  adapted in `moonflow_home/sprite.lua`, with a bounded bitmap cache.
 - `screens/sui_bottombar.lua`: full-width and rounded floating bar layouts are
-  adapted in `mooncolor_nav.lua`, using Moon's tab callbacks and theme widgets.
+  adapted in `moonflow_nav.lua`, using Moon's tab callbacks and theme widgets.
 
-Modifications (2026-12-07): replace SimpleUI settings/imports with isolated
-Moon settings adapters; replace UI and lifecycle with Moon home components;
-add Chinese conversation text; use Moon's own theme colors; bound statistics
-queries and cache results; omit timers, games, quote/network providers, sounds,
-and SimpleUI navigation routing. The challenge UI exposes minute goals only.
-Existing upstream English text helpers remain in the pure challenge module but
-are not displayed by the Chinese interface.
+Additional Tiny Critter ports in 3.3.0 include the original speech bubble
+and anchored talk window, conversation, phrase and reaction catalogues,
+games, settings and asset model, and the deck and date helpers. The translated
+messages are adapted from SimpleUI's `locale/zh_CN.po`. The 13 decoration PNGs
+come from `modules/critter/decor`, and the curated quote list from
+`modules/sui_quotes.lua`.
+
+Modifications (2026-12-07): adapt imports, storage, UI rendering, book data,
+settings, lifecycle and recommendations to Moon. Add optional Moon AI
+integration and home layout reservation for answers. The bitmap cache is
+bounded by entry count and bytes. Moon and SimpleUI settings remain separate.
+
+Geist Pixel is distributed under the SIL Open Font License 1.1. Its original
+license accompanies the font in `moonflow_home/fonts/OFL.txt`.
 
 All modified source is shipped in the plugin ZIP and this repository.
 

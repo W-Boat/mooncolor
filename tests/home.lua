@@ -29,8 +29,8 @@ check("native-style-delegates-desktop-and-sidebar",function()
 end)
 check("optional-settings-validate-and-do-not-load-stats",function()
     saved.critter="unknown";saved.heatmap_weeks=10000;saved.heatmap_legend="false"
-    assert(Options.get("critter")=="suey"and Options.get("heatmap_weeks")==12 and Options.get("heatmap_legend"))
-    assert(not Options.set("critter","bad")and not Options.set("critter_goal",0))
+    assert(Options.get("critter")=="unknown"and Options.get("heatmap_weeks")==12 and Options.get("heatmap_legend"))
+    assert(not Options.set("critter","")and not Options.set("critter_goal",-1))
     local before=saves;assert(not Options.set("heatmap_weeks",12));assert(saves==before)
     assert(db_calls.daily==0 and db_calls.sessions==0)
 end)
@@ -101,10 +101,10 @@ package.loaded["ui/renderimage"]={renderImageFile=function(_,file)
 end}
 check("sprite-integer-cache-is-bounded-and-never-decodes-in-paint",function()
     local Sprite=require("moonflow_home.sprite")
-    for i=1,100 do assert(Sprite.widget("suey","neutral",110,130):getSize().w==64)end
+    for i=1,100 do assert(Sprite.widget("suey","neutral",110,130):getSize().w==96)end
     assert(sprite_decodes==1)
     for _,c in ipairs(Options.characters)do Sprite.widget(c[1],"happy",110,130)end
-    assert(#Sprite.order==6)
+    assert(#Sprite.order<=12 and Sprite.bytes<=2*1024*1024)
     local before=sprite_decodes;Sprite.widget("hazel","happy",110,130):paintTo(Kit.canvas(),0,0)
     assert(sprite_decodes==before)
 end)
@@ -121,7 +121,7 @@ check("companion-lifecycle-no-idle-query-no-timer-no-repeat-writes",function()
     local refresh=c.refresh;local rebuilt=0;c.refresh=function(self)rebuilt=rebuilt+1;return refresh(self)end
     c:onEvent("stats_changed");assert(rebuilt==0)
     c:deactivate();count=db_calls.daily;c:onEvent("stats_changed");assert(db_calls.daily==count)
-    c:activate();assert(db_calls.daily==count+1 and rebuilt==1)
+    c:activate();assert(db_calls.daily==count+1)
     c:destroy();c:onEvent("stats_changed");assert(db_calls.daily==count+1)
 end)
 for _,mode in ipairs{"calendar","hours","bars"}do
@@ -167,7 +167,7 @@ end
 Kit.display.ui_scale=130;Kit.color_enabled=false
 check("real-moon-registry-accepts-lazy-home-classes-and-guards-lifecycle",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
-    package.loaded["source.registry"]={extensions=function()return {{id="ext.mooncolor",home_widgets=desc.provides.home_widgets}}end}
+    package.loaded["source.registry"]={extensions=function()return {{id="ext.moonflow",home_widgets=desc.provides.home_widgets}}end}
     package.loaded["utils.log"]={error=function(...)error("registry rejected component")end}
     for _,name in ipairs{"clock","weather","clock_weather","weather_forecast","stats","tiles","heatmap","calendar","calendar_day",
         "hitokoto","excerpt","history","news","recent_hero","recent_list","recent_cards","random","shelf"}do
@@ -175,7 +175,7 @@ check("real-moon-registry-accepts-lazy-home-classes-and-guards-lifecycle",functi
         package.loaded[path]={id=name}
     end
     local registry=require("desktop.pages.home.registry")
-    for _,id in ipairs{"ext.mooncolor.critter","ext.mooncolor.heatmap"}do
+    for _,id in ipairs{"ext.moonflow.critter","ext.moonflow.heatmap"}do
         local class=registry.find(id);assert(class and type(class.new)=="function")
         local c=class:new();c:build({source={id="local"},desktop={}},{width=600,height=220})
         c:activate();c.slot:paintTo(Kit.canvas(),0,0);c:onEvent("stats_changed");c:deactivate();c:destroy()

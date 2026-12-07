@@ -9,7 +9,8 @@ local Tap=require("ui.themes.widgets.tap")
 local Data=require("moonflow_home.data")
 local Options=require("moonflow_home.options")
 local HW=require("moonflow_home.vendor.heatmap")
-local M=setmetatable({id="ext.mooncolor.heatmap",label="阅读热力图 · SimpleUI",icon="calendar_view_month",category="stats",
+local Paint=require("moonflow_home.paint")
+local M=setmetatable({id="ext.moonflow.heatmap",label="阅读热力图 · SimpleUI",icon="calendar_view_month",category="stats",
     hint="日历 / 星期时段 / 小时柱图，保留月读原生组件"},Base)
 M.__index=M
 local Plot=Container:extend{}
@@ -21,11 +22,11 @@ function Plot:label(text,x,y,width,role)
     self[#self+1]=label;self.positions[#self.positions+1]={x=x,y=y}
 end
 function Plot:rect(x,y,w,h,color)
-    if w>0 and h>0 then self.rects[#self.rects+1]={x=x,y=y,w=w,h=h,color=Theme.color(color)}end
+    if w>0 and h>0 then self.rects[#self.rects+1]={x=x,y=y,w=w,h=h,color=color}end
 end
 function Plot:paintTo(bb,x,y)
     self.dimen.x,self.dimen.y=x,y
-    for _,r in ipairs(self.rects)do bb:paintRect(x+r.x,y+r.y,r.w,r.h,r.color)end
+    for _,r in ipairs(self.rects)do Paint.rect(bb,x+r.x,y+r.y,r.w,r.h,r.color)end
     for i,child in ipairs(self)do local p=self.positions[i];child:paintTo(bb,x+p.x,y+p.y)end
 end
 function M:heightRange()return {height=Theme.px(220),min=Theme.px(180)}end

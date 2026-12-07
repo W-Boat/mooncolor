@@ -1,4 +1,4 @@
-local Engine=require("mooncolor_engine")
+local Engine=require("moonflow_engine")
 local function entries(desktop)
     Engine.install()
     local function row(opts)return require("ui.themes.widgets.row").widget(opts)end
@@ -24,7 +24,7 @@ local function entries(desktop)
     return {{group="desktop",order=310,id="appearance",icon="navigation",
         title="moonflow",subtitle="底栏 · 像素伴侣 · 热力图 · "..Engine.VERSION,
         page={title="moonflow",sections=function()
-            return {{title="桌面底栏",rows={
+            local sections={{title="桌面底栏",rows={
                 toggle("enabled","启用底栏增强",Engine.status()),
                 toggle("navbar_labels","显示文字","关闭后仅显示图标，长按查看名称"),
                 selectRow("navbar_style","底栏样式",styles),
@@ -35,13 +35,15 @@ local function entries(desktop)
                 toggle("sidebar_compact","紧凑布局","仅影响阅读侧栏，不改变桌面尺寸"),
             }},{title="可选首页组件",rows={
                 function(width)return row{width=width,title="像素读书伴侣",subtitle="首页编辑 → 添加组件 → 日常；默认不添加",
-                    callback=function()require("moonflow_home.critter"):new():showSettings()end}end,
+                    callback=function()require("moonflow_home.critter"):new():showSettings(desktop)end}end,
                 function(width)return row{width=width,title="阅读热力图 · SimpleUI",subtitle="首页编辑 → 添加组件 → 统计；保留月读原生热力图",
                     callback=function()
                         local O=require("moonflow_home.options")
                         O.choose("热力图样式","heatmap_mode",O.modes,function()Engine.refresh(desktop)end)
                     end}end,
             }}}
+            for _,section in ipairs(require("moonflow_home.menu").sections(desktop))do sections[#sections+1]=section end
+            return sections
         end}}}
 end
 -- Metadata is safe during plugin discovery. Home classes and statistics load
@@ -56,4 +58,5 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
         home("heatmap","阅读热力图 · SimpleUI","calendar_view_month","stats","moonflow_home.heatmap"),
     },features={setting={entries=entries},hooks={onReaderReady=function()
         if Engine.attachSidebar then Engine.attachSidebar()end
+        require("moonflow_home.panel").attach(false)
     end}}}}

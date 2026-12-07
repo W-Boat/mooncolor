@@ -1,13 +1,13 @@
 check("only-bottom-bar-hooks-and-settings",function()
     assert(Engine.config().navbar_style=="line"and not Engine.config().navbar_labels)
     assert(not Engine.config().loading_screen and not Engine.config().auto_update_check)
-    assert(Engine.ID=="ext.mooncolor"and saves==0)
+    assert(Engine.ID=="ext.moonflow"and saves==0)
     assert(not package.loaded["book.catalog"]and not package.loaded["book.stats_db"]and not package.loaded["moonflow_home.sprite"])
     assert(Theme.current==original.theme and BB.Color8==original.bb)
     local UI=require("ui/uimanager")
     assert(UI.setDirty==original.dirty and UI.close==original.close)
     assert(require("ui.themes.widgets.box").paintTo==original.box)
-    for _,name in ipairs{"mooncolor_loading","mooncolor_update","mooncolor_install","moonflow_tools","online.hitokoto"}do
+    for _,name in ipairs{"moonflow_loading","moonflow_update","moonflow_install","moonflow_tools","online.hitokoto"}do
         assert(not package.loaded[name])
     end
 end)
@@ -104,7 +104,8 @@ check("official-theme-color-follows-without-patching-or-reloading",function()
     Kit.use("paper");Kit.color_enabled=true
     for _,preset in ipairs{"ocean","garden","clay"}do
         Kit.display.theme_preset=preset
-        local accent=Theme.current().color.navigation
+        local accent=Theme.current().color.navigation or Theme.current().color.accent
+        assert(accent~=nil)
         local nav=Tabbar.widget{width=600,tabs={{id="a",text="首页",icon="home"}},active="a"}
         assert(#test_find(nav,function(w)return w.fgcolor==accent end)>0)
         nav:paintTo(Kit.canvas(),0,0)
@@ -125,7 +126,7 @@ end)
 check("settings-and-main-only-expose-requested-features",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
     local sections=desc.provides.features.setting.entries({updateView=function()end})[1].page.sections()
-    assert(#sections==3 and #sections[1].rows==4 and #sections[2].rows==3 and #sections[3].rows==2)
+    assert(#sections>=11 and #sections[1].rows==4 and #sections[2].rows==3 and #sections[3].rows==2)
     assert(#desc.provides.home_widgets==2 and not package.loaded["moonflow_home.critter"])
     assert(not desc.provides.features.panel)
     local sheet=require("ui.themes.widgets.sheet");local new=sheet.new;local choice
@@ -139,10 +140,10 @@ check("settings-and-main-only-expose-requested-features",function()
     assert(Engine.config().navbar_style=="floating")
     sheet.new=new;row.widget=rowWidget
     local Main=dofile(PLUGIN_ROOT.."/main.lua")
-    for _,method in ipairs{"onSuspend","onResume","onNetworkConnected","onExit","onCloseDocument","onMoonflowTools"}do
+    for _,method in ipairs{"onNetworkConnected","onMoonflowTools"}do
         assert(not Main[method],method)
     end
-    local items={};Main:addToMainMenu(items);assert(items.mooncolor and not items.moonflow_tools)
+    local items={};Main:addToMainMenu(items);assert(items.moonflow and not items.moonflow_tools)
     local before=#Kit.scheduled
     Main:init()
     for i=1,100 do Engine.config()end

@@ -55,7 +55,7 @@ function Nav.install(Engine,assign)
         local row_width=opts.width-2*inset
         local cell_h=math.max(1,total_h-rule-2*vertical)
         local labels=show_labels and opts.show_labels~=false
-        local accent=t.color.navigation or t.color.ink
+        local accent=t.color.navigation or t.color.accent or t.color.ink
         local fill=Theme.mix and Theme.mix(t.color.page,accent,.16)or 0xEE
         local row=HG:new{align="top"}
         for i,tab in ipairs(opts.tabs)do
