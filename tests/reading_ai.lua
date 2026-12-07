@@ -245,3 +245,30 @@ check("market-release-adapter-accepts-only-the-published-moonflow-archive",funct
     release.assets[1].browser_download_url="https://example.org/"..name
     assert(not Market.release(release))
 end)
+check("market-falls-back-after-http-error-and-forwards-a-valid-release",function()
+    local path="https://github.com/W-Boat/moonflow/releases/download/v99.0.0/moonflow.koplugin-99.0.0.zip"
+    local desktop={plugin={path="/koreader/plugins/book.koplugin"}}
+    local calls,installed={},nil
+    local mocks={
+        ["features.marketplace.catalog"]={isNewer=function(version)return version=="99.0.0"end},
+        ["features.marketplace.page"]={installPlugin=function(owner,release)
+            assert(owner==desktop);installed=release
+        end},
+        ["http.request"]={get=function(url,opts,cb)
+            assert(opts.headers["User-Agent"]=="moonflow" and opts.allow_redirects)
+            calls[#calls+1]=url
+            if #calls==1 then cb(nil,"rate limit",{code=403})
+            else cb("release")end
+        end},
+        json={decode=function(body)
+            assert(body=="release")
+            return {tag_name="v99.0.0",assets={{name="moonflow.koplugin-99.0.0.zip",browser_download_url=path}}}
+        end},
+    }
+    local saved_modules={}
+    for name,value in pairs(mocks)do saved_modules[name]=package.loaded[name];package.loaded[name]=value end
+    require("moonflow_home.market").open(desktop)
+    assert(#calls==2 and calls[1]:find("api.github.com",1,true)and calls[2]:find("api.ankio.net",1,true))
+    assert(installed and installed.release_assets[1].url==path and not desktop.moonflow_market_request)
+    for name in pairs(mocks)do package.loaded[name]=saved_modules[name]end
+end)
