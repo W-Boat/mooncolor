@@ -1,80 +1,26 @@
--- Keep anchored dialogue inside its existing slot. Use a native sheet when it does not fit.
+-- Keep all dialogue in the companion’s anchored pixel window.
 local Original=require("moonflow_home.vendor.talk_window")
 local Theme=require("ui.themes")
-local UI=require("ui/uimanager")
+local _=require("moonflow_home.l10n")
 local M={}
-local DialogueSheet
 
-function M.close(owner)
-    local fallback=M.fallback
-    if fallback and(not owner or fallback.owner==owner)then fallback.window:close()end
-    Original.close(owner)
-end
+function M.close(owner)Original.close(owner)end
 function M.open(opts)
     M.close()
     if require("ui.exit_windows").exiting then return nil end
     local owner=opts.owner
-    local desktop=owner and owner.ctx and owner.ctx.desktop
-    local hosted=owner and owner.home and desktop and type(desktop.updateView)=="function"and not owner.panel
-    local function openSheet()
-        local items={}
-        if opts.opener then
-            items[1]={widget=function(width)
-                return require("ui.themes.widgets.text").box("body",opts.opener,width,{
-                    max_lines=4,face=opts.faces and opts.faces.message,bold=opts.faces and opts.faces.message_bold,
-                })
-            end}
+    local function unavailable()
+        if owner and owner.bubble and owner.bubble.showPlaceholder then
+            owner.bubble:showPlaceholder(_("空间不足，伴侣无法显示"))
+            owner:dirty()
         end
-        local function add(entry)
-            if entry then items[#items+1]={text=entry.text,callback=function()
-                require("moonflow_home.store").transaction(entry.on_pick)
-            end}end
-        end
-        for _,entry in ipairs(opts.options)do add(entry)end
-        add(opts.extra)
-        add(opts.other)
-        if not DialogueSheet then
-            local Sheet=require("ui.themes.widgets.sheet")
-            DialogueSheet=Sheet:extend{modal=true,swipe_dismiss="off"}
-            function DialogueSheet:init()
-                -- Keep the window transparent so only its panel needs refresh.
-                self.covers_fullscreen=true
-                Sheet.init(self)
-                self.covers_fullscreen=false
-            end
-            function DialogueSheet:refreshRegion()
-                local size=self[1]:getSize()
-                return require("ui/geometry"):new{x=self.panel_x,y=self.panel_y,w=size.w,h=size.h}
-            end
-            function DialogueSheet:close()
-                if self.closed then return end
-                self.closed=true
-                UI:close(self,"ui",self:refreshRegion())
-            end
-        end
-        local sheet=DialogueSheet:new{items=items,close_callback=opts.on_close}
-        M.fallback={owner=owner,window=sheet}
-        local after=sheet.close_callback
-        sheet.close_callback=function()
-            if M.fallback and M.fallback.window==sheet then M.fallback=nil end
-            if after then after()end
-        end
-        UI:show(sheet,"ui",sheet:refreshRegion())
-        return sheet
     end
     local t=Theme.current()
-    if opts.anchor.w < Theme.px(t.control.height*2+t.space.sm)then return openSheet()end
-    local prepared_layout
-    if hosted then
-        local slot=owner.slot and owner.slot.painted
-        if not slot then return openSheet()end
-        opts.flow_below=true
-        prepared_layout=Original.layout(opts)
-        if prepared_layout.panel_y+prepared_layout.panel_h>slot.y+slot.h then
-            Original.freeLayout(prepared_layout)
-            return openSheet()
-        end
-    end
+    if opts.anchor.w<Theme.px(t.control.height*2+t.space.sm)then unavailable();return nil end
+    local slot=owner and not owner.panel and owner.home and owner.slot and owner.slot.painted
+    if slot then opts.bounds=slot end
+    local lay=Original.layout(opts)
+    if not lay then unavailable();return nil end
     local function restore()
         if not owner or not opts.opener then return end
         owner.conversation_open=false
@@ -89,7 +35,7 @@ function M.open(opts)
         restore()
         if on_close then on_close()end
     end
-    local ok, popup = pcall(Original.open, opts, prepared_layout)
+    local ok, popup = pcall(Original.open, opts, lay)
     if not ok then restore();error(popup, 0) end
     if not popup then restore()end
     return popup

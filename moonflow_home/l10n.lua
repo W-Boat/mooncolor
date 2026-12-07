@@ -2,6 +2,7 @@
 -- Keep moonflow's messages out of Moon's shared gettext catalog.
 local GetText=require("gettext")
 local en={
+    ["空间不足，伴侣无法显示"]="Not enough space to display the companion.",
     ["尚未接入月读"]="Moon integration is unavailable.",
     ["底栏增强已启用"]="Navigation styles are enabled.",
     ["已关闭"]="Disabled",
@@ -49,6 +50,7 @@ local en={
     ["伴侣 · 自定义素材"]="Companion · Custom assets",
 }
 local traditional={
+    ["空间不足，伴侣无法显示"]="空間不足，無法顯示伴侶。",
     ["尚未接入月读"]="尚未接入月讀",
     ["底栏增强已启用"]="底欄增強已啟用",
     ["已关闭"]="已關閉",

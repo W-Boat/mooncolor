@@ -16,11 +16,20 @@ function Bubble:init()
         side=self.side,style=self.style,scale=scale,unit=self.unit}
     if not self[1]then self[1]=require("ui/widget/container/widgetcontainer"):new{dimen=Geom:new{w=1,h=1}}end
 end
+function Bubble:showPlaceholder(message)
+    if self.placeholder then return end
+    self.placeholder=require("ui.themes.widgets.text").box("caption",message,self.width,{
+        height=self.height,max_lines=3,align="center",
+    })
+    self[2]=self.placeholder
+end
 function Bubble:paintTo(bb,x,y)
     self.dimen.x,self.dimen.y=x,y
     local size=self[1]:getSize();local y0=y+math.floor((self.height-size.h)/2)
     self.anchor=Geom:new{x=x,y=y0,w=size.w,h=size.h}
-    if self.suppress then
+    if self.placeholder then
+        self.placeholder:paintTo(bb,x,y)
+    elseif self.suppress then
         require("moonflow_home.paint").rect(bb,x,y,self.width,self.height,Theme.current().color.page)
     else self[1]:paintTo(bb,x,y0)end
 end

@@ -117,8 +117,8 @@ local function layout(opts)
     local border, pad, reach = Bubble.metrics(scale, opts.side ~= nil, opts.style, unit)
     local theme = Theme.current()
     -- scale already includes the Moon UI scale.
-    local row_pad  = math.floor(theme.space.sm * scale)
-    local row_min  = math.floor((theme.control.height + theme.space.md) * scale)
+    local row_pad  = math.floor((opts.bounds and theme.space.xs or theme.space.sm) * scale)
+    local row_min  = math.floor((opts.bounds and theme.control.height or theme.control.height + theme.space.md) * scale)
     local margin   = Theme.px(theme.space.sm)
     local sep_h    = math.max(1, math.floor((pixel and unit or border) / 2))
     local box_x    = opts.anchor.x + (opts.side == "left" and reach or 0)
@@ -163,8 +163,23 @@ local function layout(opts)
 
     -- The panel stands apart from the bubble.
     local gap = math.max(2 * unit, pad)
-    l.panel_y = opts.flow_below and (l.bubble_y + l.bubble_h + gap)
-        or Shapes.stack(l.bubble_y, l.bubble_h, l.panel_h, Screen:getHeight(), margin, gap)
+    if opts.bounds then
+        local bounds=opts.bounds
+        local below=l.bubble_y+l.bubble_h+gap
+        local above=l.bubble_y-gap-l.panel_h
+        if l.bubble_y<bounds.y or below-gap>bounds.y+bounds.h
+            or opts.anchor.x<bounds.x or opts.anchor.x+opts.anchor.w>bounds.x+bounds.w then
+            TalkWindow.freeLayout(l)
+            return nil
+        elseif below+l.panel_h<=bounds.y+bounds.h then l.panel_y=below
+        elseif above>=bounds.y then l.panel_y=above
+        else
+            TalkWindow.freeLayout(l)
+            return nil
+        end
+    else
+        l.panel_y=Shapes.stack(l.bubble_y,l.bubble_h,l.panel_h,Screen:getHeight(),margin,gap)
+    end
     local rows_y = l.panel_y + border + math.floor((l.panel_h - 2 * border - rows_h) / 2)
     for _i, row in ipairs(l.rows) do
         row.rect = Geom:new{ x = box_x + border, y = rows_y + row.offset, w = box_w - 2 * border, h = row.h }
@@ -266,8 +281,13 @@ end
 
 function Popup:pick(row)
     if self.closed then return end
+    local callback=row.item.on_pick
     self:close()
-    require("moonflow_home.store").transaction(row.item.on_pick)
+    local defer=UIManager.tickAfterNext or UIManager.nextTick
+    defer(UIManager,function()
+        if require("ui.exit_windows").exiting then return end
+        require("ui.guard").call("moonflow companion answer",require("moonflow_home.store").transaction,callback)
+    end)
 end
 
 function Popup:onTapModal(_args, ges)
@@ -320,6 +340,7 @@ end
 function TalkWindow.open(opts, prepared_layout)
     TalkWindow.close()
     local lay = prepared_layout or layout(opts)
+    if not lay then return nil end
     if require("ui.exit_windows").exiting then
         TalkWindow.freeLayout(lay)
         return nil

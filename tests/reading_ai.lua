@@ -33,7 +33,7 @@ end)
 check("ai-reuses-moon-context-and-refills-only-after-ten-questions",function()
     O.set("critter_ai",true);Reading.capture({},snapshot)
     assert(Reading.snapshot.title=="月读真实书名"and Reading.snapshot.percent==45)
-    assert(Reading.request(c,false));assert(request_count==1 and (Window.current or Window.fallback))
+    assert(Reading.request(c,false));assert(request_count==1 and Window.current)
     assert(prompt.title=="月读真实书名"and prompt.current_page:find("已经相遇",1,true)and prompt.prior_chapter_summaries=="仅2至3章的摘要")
     local batch={questions={}}
     for i=1,10 do
@@ -100,19 +100,11 @@ check("anchored-original-popup-keeps-critter-and-bubble-coordinates",function()
     assert(not window.covers_fullscreen and not window._mask)
     Window.close();c:destroy()
 end)
-check("narrow-companion-opens-a-native-dialogue-on-first-tap",function()
-    local picked,closed=0,0
-    local owner={}
-    local phone=Window.open{owner=owner,anchor={x=0,y=80,w=42,h=80},opener="一起读书",
-        options={{text="好",on_pick=function()picked=picked+1 end}},
-        on_close=function()closed=closed+1 end}
-    assert(phone and phone.modal and Window.fallback.window==phone)
-    phone.items[2].callback()
-    assert(picked==1)
-    Window.close({})
-    assert(Window.fallback.window==phone)
-    Window.close(owner)
-    assert(closed==1 and not Window.fallback)
+check("narrow-companion-shows-placeholder-without-opening-window",function()
+    local message,dirty
+    local owner={bubble={showPlaceholder=function(_,text)message=text end},dirty=function()dirty=true end}
+    local result=Window.open{owner=owner,anchor={x=0,y=80,w=42,h=80},opener="一起读书",options={}}
+    assert(not result and not Window.current and dirty and message=="空间不足，伴侣无法显示")
 end)
 check("all-companion-options-are-native-moon-settings-rows",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
@@ -149,10 +141,8 @@ check("hosted-conversation-never-rebuilds-or-forces-a-repaint",function()
     C.home={page=1};C.active=true
     C:build(ctx,{width=600,height=C:heightRange().height}):paintTo(Kit.canvas(),0,100)
     C:interact()
-    assert(Window.fallback and Window.fallback.owner==C)
-    assert(not Window.fallback.window._mask and not C.bubble.suppress)
-    Window.close()
-    assert(C.home.page==1 and not Window.fallback)
+    assert(not Window.current and C.bubble.placeholder and not C.bubble.suppress)
+    assert(C.home.page==1)
     UI.forceRePaint=old
     C:destroy()
 end)
@@ -177,6 +167,23 @@ check("anchored-conversation-refreshes-only-the-drawn-area",function()
     Window.close()
     UI.show,UI.close=show,close
     C:destroy()
+end)
+check("hosted-dialogue-fits-inside-slot-and-defers-answer-until-after-repaint",function()
+    local U=require("ui/uimanager")
+    local original=U.tickAfterNext
+    local callback,picked
+    U.tickAfterNext=function(_,fn)callback=fn end
+    local Geom=require("ui/geometry")
+    local owner={home={},slot={painted=Geom:new{x=40,y=50,w=510,h=550}}}
+    local popup=assert(Window.open{owner=owner,anchor=Geom:new{x=100,y=150,w=330,h=75},
+        opener="一起读书",faces={message=require("moonflow_home.fonts").face(false)},style="pixel",
+        options={{text="好",on_pick=function()picked=true end}}})
+    local bounds=owner.slot.painted
+    assert(popup.lay.region.y>=bounds.y and popup.lay.region.y+popup.lay.region.h<=bounds.y+bounds.h)
+    popup:pick(popup.lay.rows[1])
+    assert(popup.closed and callback and not picked)
+    callback();assert(picked)
+    U.tickAfterNext=original
 end)
 check("ai-does-not-reuse-another-librarys-last-book",function()
     local oldCurrent=L.current
