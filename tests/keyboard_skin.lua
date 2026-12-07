@@ -7,17 +7,18 @@ check("skin-is-opt-in-and-keeps-keyboard-actions-and-candidate-strip",function()
     local lightGray=BB.COLOR_LIGHT_GRAY
     BB.COLOR_LIGHT_GRAY=200
     local function frame(w,h,bg)
-        return {background=bg,getSize=function()return {w=w,h=h}end,
+        return {background=bg,bordersize=0,dimen={w=w,h=h},getSize=function()return {w=w,h=h}end,
             paintTo=function()end,free=function()end}
     end
     local VK={}
     function VK:addKeys()
         self.action=function()return "typed"end
-        self.strip={tap=self.action}
+        self.strip={tap=self.action,cells={},dimen={w=320,h=20},paintTo=function()end}
         self.key={keyboard=self,[1]=frame(80,42,255)}
         self.modifier={keyboard=self,key="Shift",[1]=frame(80,42,255)}
         self.activeKey={keyboard=self,key="Shift",[1]=frame(80,42,BB.COLOR_LIGHT_GRAY)}
         self[1]={frame(320,100,200)}
+        self.KEYS={{_ime_bar=true},{}}
         self.layout={{self.strip},{self.key,self.modifier,self.activeKey}}
         return 42
     end
@@ -39,6 +40,20 @@ check("skin-is-opt-in-and-keeps-keyboard-actions-and-candidate-strip",function()
             screen.isColorEnabled=function()return color end
             assert(VK:addKeys()==42)
             assert(VK.strip.tap()=="typed" and VK.layout[1][1]==VK.strip)
+            assert(VK.key[1].radius>0 and VK.key[1].color==VK[1][1].color)
+            local painted
+            VK.strip:paintTo({paintBorder=function(_,x,y,w,h,t,c)
+                painted=x==0 and y==0 and w==320 and h==20 and t==1 and c==VK[1][1].color
+            end},0,0)
+            assert(painted)
+            local borders=0
+            VK.key[1]:paintTo({paintBorder=function(_,x,y,w,h,t,c)
+                borders=borders+1
+                if borders==1 then
+                    assert(x==0 and y==0 and w==80 and h==42 and t==1 and c==VK[1][1].color)
+                end
+            end},0,0)
+            assert(borders==((theme=="paper" or theme=="sand")and 2 or 1))
             local ink=VK.key[1].background
             assert(ink~=VK.modifier[1].background and VK.modifier[1].background~=VK.activeKey[1].background)
             if color and theme~="paper"then
