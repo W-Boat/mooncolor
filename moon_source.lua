@@ -45,7 +45,8 @@ local function entries(desktop)
                     callback=function()
                         require("moonflow_home.heatmap").settings(function()Engine.refresh(desktop)end)
                     end}end,
-            }},{title=_("版本与维护"),rows={
+            }},{title=_("输入法外观"),rows=require("moonflow_home.keyboard_skin").rows()},
+            {title=_("版本与维护"),rows={
                 function(width)return row{width=width,title=_("插件管理与更新"),icon="system_update",status=Engine.VERSION,
                     callback=function()require("moonflow_home.market").open(desktop)end}end,
             }}}

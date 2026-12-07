@@ -2,6 +2,13 @@
 -- Keep moonflow's messages out of Moon's shared gettext catalog.
 local GetText=require("gettext")
 local en={
+    ["输入法外观"]="Keyboard appearance",
+    ["原生键盘"]="Default keyboard",
+    ["钢蓝"]="Steel Blue",
+    ["键盘皮肤"]="Keyboard skin",
+    ["试用键盘"]="Try keyboard",
+    ["随便输入几个字"]="Type something",
+    ["当前键盘版本不支持皮肤。"]="This keyboard version does not support skins.",
     ["空间不足，伴侣无法显示"]="Not enough space to display the companion.",
     ["尚未接入月读"]="Moon integration is unavailable.",
     ["底栏增强已启用"]="Navigation styles are enabled.",
@@ -50,6 +57,13 @@ local en={
     ["伴侣 · 自定义素材"]="Companion · Custom assets",
 }
 local traditional={
+    ["输入法外观"]="輸入法外觀",
+    ["原生键盘"]="原生鍵盤",
+    ["钢蓝"]="鋼藍",
+    ["键盘皮肤"]="鍵盤面板",
+    ["试用键盘"]="試用鍵盤",
+    ["随便输入几个字"]="隨便輸入幾個字",
+    ["当前键盘版本不支持皮肤。"]="目前的鍵盤版本不支援面板。",
     ["空间不足，伴侣无法显示"]="空間不足，無法顯示伴侶。",
     ["尚未接入月读"]="尚未接入月讀",
     ["底栏增强已启用"]="底欄增強已啟用",
