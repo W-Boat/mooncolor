@@ -31,7 +31,7 @@ function M:scale()
     return scale*math.floor((w-3*gap)/2)/math.max(1,h-2*gap)
 end
 function M:heightRange()
-    return {height=Theme.px(104*self:scale())+(self.dialog_reserve or 0),min=Theme.px(52)}
+    return {height=Theme.px(104*self:scale()),min=Theme.px(52)}
 end
 function M:createWidget()
     Companion.live[self]=true
@@ -43,7 +43,7 @@ function M:createWidget()
     local phrase=Companion.phrase(f,false)or{text="我在这里，陪你读下一页。",mood="neutral"}
     self.phrase=phrase
     local w,h=self.opts.width,self.opts.height
-    local row_h=math.max(1,h-(self.dialog_reserve or 0))
+    local row_h=h
     local scale=self:scale()
     local side=O.get(self.panel and "critter_panel_side"or "critter_side")
     local align=O.get(self.panel and "critter_panel_align"or "critter_align")

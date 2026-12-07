@@ -184,6 +184,16 @@ local function layout(opts)
         local glyph = Shapes.glyph("question", math.max(1, unit))
         l.mark = { glyph = glyph, x = opts.critter_rect.x + opts.critter_rect.w - glyph.w, y = opts.critter_rect.y }
     end
+    local left,top,right,bottom=l.panel_rect.x,l.panel_rect.y,box_x+box_w,l.panel_y+l.panel_h
+    if l.opener then
+        left,top=math.min(left,l.bubble_rect.x),math.min(top,l.bubble_y)
+        right,bottom=math.max(right,l.bubble_rect.x+l.bubble_rect.w),math.max(bottom,l.bubble_y+l.bubble_h)
+    end
+    if l.mark then
+        left,top=math.min(left,l.mark.x),math.min(top,l.mark.y)
+        right,bottom=math.max(right,l.mark.x+l.mark.glyph.w),math.max(bottom,l.mark.y+l.mark.glyph.h)
+    end
+    l.region=Geom:new{x=left,y=top,w=right-left,h=bottom-top}
     return l
 end
 
@@ -294,7 +304,7 @@ function Popup:onScreenResize() self:close() end
 
 function Popup:close()
     if self.closed then return end
-    Modal.close(self)
+    UIManager:close(self,"ui",self.lay.region)
 end
 
 function Popup:onCloseWidget()
@@ -314,7 +324,7 @@ function TalkWindow.open(opts, prepared_layout)
     end
     local popup = Popup:new{lay=lay,owner=opts.owner,close_callback=opts.on_close}
     TalkWindow.current=popup
-    popup:show()
+    UIManager:show(popup,"ui",lay.region)
     return popup
 end
 

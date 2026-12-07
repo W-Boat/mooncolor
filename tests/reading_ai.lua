@@ -130,79 +130,43 @@ check("all-companion-options-are-native-moon-settings-rows",function()
     O.set("critter_ai",false);require("moonflow_home.vendor.settings").setSource("both")
     Sheet.new=new;Row.widget=widget
 end)
-check("conversation-reserves-home-space-hides-old-frame-and-restores-height",function()
+check("hosted-conversation-never-rebuilds-or-forces-a-repaint",function()
     local C=require("moonflow_home.critter"):new()
-    local home={};local updates=0;local ctx={source={id="local"}}
-    local desktop={tab="home",updateView=function()
-        updates=updates+1
-        C:build(ctx,{width=600,height=C:heightRange().height}):paintTo(Kit.canvas(),0,100)
-    end}
-    ctx.desktop=desktop;C.home=home;C.active=true;desktop:updateView()
-    local normal=C:heightRange().height
-    C:interact();local popup=Window.current
-    assert(C.dialog_reserve and C:heightRange().height>normal and C.bubble.suppress)
-    assert(popup.lay.panel_y+popup.lay.panel_h<=100+C.opts.height)
-    local canvas=Kit.canvas();C.bubble:paintTo(canvas,C.bubble.anchor.x,C.bubble.anchor.y)
-    assert(#canvas.ops==1,"old bubble border should not be painted")
-    Window.close();assert(not C.dialog_reserve and not C.bubble.suppress and C:heightRange().height==normal)
-    assert(updates==3);C:destroy()
+    local ctx={source={id="local"},desktop={tab="home",updateView=function()error("rebuild on click")end}}
+    local UI=require("ui/uimanager")
+    local old=UI.forceRePaint
+    UI.forceRePaint=function()error("forced repaint on click")end
+    C.home={page=1};C.active=true
+    C:build(ctx,{width=600,height=C:heightRange().height}):paintTo(Kit.canvas(),0,100)
+    C:interact()
+    assert(Window.fallback and Window.fallback.owner==C)
+    assert(not Window.fallback.window._mask and not C.bubble.suppress)
+    Window.close()
+    assert(C.home.page==1 and not Window.fallback)
+    UI.forceRePaint=old
+    C:destroy()
 end)
-check("moon-home-layout-keeps-following-component-outside-answers",function()
-    local Geom=require("ui/geometry")
-    local Layout=require("desktop.pages.home.layout")
-    local Registry=require("desktop.pages.home.registry")
-    local oldWidgets=Registry.widgets
-    local oldSlack=Layout.OVERFLOW_SLACK
-    local Base=require("desktop.pages.home.base")
-    local Critter=require("moonflow_home.critter")
-    local home={page=1}
-    local owner=Critter:new{home=home}
-    local Next=setmetatable({id="fixture.heatmap"},Base);Next.__index=Next
-    function Next:heightRange()return {height=190}end
-    function Next:createWidget()
-        return require("ui/widget/container/widgetcontainer"):new{dimen=Geom:new{w=self.opts.width,h=self.opts.height}}
+check("anchored-conversation-refreshes-only-the-drawn-area",function()
+    local C=require("moonflow_home.critter"):new()
+    C:build({source={id="local"}},{width=580,height=160}):paintTo(Kit.canvas(),10,200)
+    local UI=require("ui/uimanager")
+    local show,close=UI.show,UI.close
+    local requested
+    UI.show=function(self,popup,mode,region)
+        requested=region
+        return show(self,popup,mode,region)
     end
-    local next=Next:new()
-    local placements={{id=owner.id,height=120,page=1,order=1},{id=next.id,height="default",page=1,order=2}}
-    Registry.widgets=function()return placements end
-    local desktop={tab="home"}
-    local ctx={desktop=desktop,source={id="local"},width=600,height=640}
-    local canvas
-    function desktop:updateView()
-        local body,page,pages,visible=Layout.build(ctx,{[owner.id]=owner,[next.id]=next},home.page,{focus=home.focus})
-        home.page,home.pages,home.visible=page,pages,visible
-        home.focus=nil
-        canvas=Kit.canvas()
-        body:paintTo(canvas,0,35)
+    UI.close=function(self,popup,mode,region)
+        assert(region==requested and mode=="ui")
+        return close(self,popup,mode,region)
     end
-    local function talk()
-        return Window.open{owner=owner,anchor=owner.bubble.anchor,critter_rect=owner.critter_rect,
-            opener="这段读起来怎么样？",style="pixel",side="left",unit=2,
-            faces={message=require("moonflow_home.fonts").face(false)},
-            options={{text="很喜欢",on_pick=function()end},{text="想再读一遍",on_pick=function()end}},
-            other={text="换一句",on_pick=function()end}}
-    end
-    owner.active=true
-    desktop:updateView()
-    local oldY=next.slot.painted.y
-    local popup=assert(talk())
-    assert(home.visible[next.id] and next.slot.painted.y>oldY)
-    assert(popup.lay.panel_rect.y+popup.lay.panel_rect.h<=next.slot.painted.y)
-    assert(owner.bubble.suppress and placements[1].height==120)
-    popup:paintTo(canvas,0,0)
+    C:interact()
+    local popup=assert(Window.current)
+    assert(requested==popup.lay.region and requested.w<Kit.SCREEN_W)
+    assert(requested.h<Kit.SCREEN_H and C.bubble.suppress)
     Window.close()
-    assert(next.slot.painted.y==oldY and not owner.bubble.suppress and home.page==1)
-
-    ctx.height=435
-    desktop:updateView()
-    popup=assert(talk())
-    assert(home.pages>1 and not home.visible[next.id])
-    assert(popup.lay.panel_rect.y+popup.lay.panel_rect.h<=owner.slot.painted.y+owner.slot.painted.h)
-    Window.close()
-    assert(home.page==1 and home.visible[next.id])
-    assert(Layout.OVERFLOW_SLACK==oldSlack and Registry.widgets() == placements)
-    Registry.widgets=oldWidgets
-    owner:destroy()
+    UI.show,UI.close=show,close
+    C:destroy()
 end)
 check("ai-does-not-reuse-another-librarys-last-book",function()
     local oldCurrent=L.current

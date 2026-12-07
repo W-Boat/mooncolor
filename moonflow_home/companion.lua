@@ -85,7 +85,7 @@ function M.talk(owner)
         return require("moonflow_home.reading_ai").show(owner,M.ai_exchange)
     end
     return Store.transaction(function()
-        local facts=M.prepare(owner.facts or require("moonflow_home.facts").blank(),false)
+        local facts=owner.facts or require("moonflow_home.facts").blank()
         local anchor=owner.bubble and owner.bubble.anchor
         if not anchor then
             local T=require("ui.themes");local screen=require("device").screen
