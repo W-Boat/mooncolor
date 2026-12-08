@@ -146,11 +146,13 @@ local function styleKeys(keyboard, strip, root, BB, Theme)
     root.background = colors.panel
     root.color = colors.outline
     local faces = {}
+    local lightGray = BB.COLOR_LIGHT_GRAY
+    local colorType = type(lightGray)
     for _, row in ipairs(keyboard.layout or {}) do
         for _, key in ipairs(row) do
             local frame = key.keyboard == keyboard and key[1]
             if frame and frame.background and key.width and key.height then
-                local active = BB.COLOR_LIGHT_GRAY ~= nil and frame.background == BB.COLOR_LIGHT_GRAY
+                local active = lightGray and type(frame.background) == colorType and frame.background == lightGray
                 local modifier = key.icon or key.key == " " or key.key == "\n"
                     or (key.label and key.label ~= key.key and not key.key_chars)
                 frame.background = active and colors.active or modifier and colors.modifier or colors.key

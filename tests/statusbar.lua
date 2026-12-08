@@ -12,7 +12,7 @@ check("statusbar-color-is-scoped-and-gray-follows-moon",function()
         return self.row(100,20,{}, {})
     end
     package.loaded[name]=bar
-    local settings={status_text="223E55",status_background="DFEBF4"}
+    local settings={status_text="EDE1EA",status_background="DFEBF4"}
     require("moonflow_home.statusbar").install({config=function()return settings end},
         function(obj,key,value)obj[key]=value end)
     screen.isColorEnabled=function()return false end
@@ -20,7 +20,7 @@ check("statusbar-color-is-scoped-and-gray-follows-moon",function()
     screen.isColorEnabled=function()return true end
     local canvas=Kit.canvas()
     local built=bar:build()
-    assert(bar.label~=plain and bar.metric("09:00")==plain)
+    assert(bar.label~=plain and bar.metric("09:00")==plain and bar.label.fgcolor==0xEDE1EA)
     built:paintTo(canvas,0,0)
     local op=canvas.ops[#canvas.ops]
     assert(op and op.w==100 and op.h==20)
@@ -77,8 +77,11 @@ check("monochrome-statusbar-uses-rounded-gray-background",function()
     local painted
     bar:build():paintTo({paintRoundedRect=function(_,x,y,w,h,color,radius)
         assert(w==100 and h==20 and radius<=10 and BB.isColor8(color));painted=true
+    end,paintRect=function(_,x,y,w,h,color,setter)
+        assert(painted and x==0 and y==0 and w==100 and h>0 and h<=10 and BB.isColor8(color) and setter==nil)
+        painted="top squared"
     end},0,0)
-    assert(painted)
+    assert(painted=="top squared")
     package.loaded[name]=previous
 end)
 check("square statusbar does not pass a numeric setter to Blitbuffer",function()

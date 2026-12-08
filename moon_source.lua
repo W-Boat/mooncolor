@@ -3,8 +3,8 @@ local _=require("moonflow_home.l10n")
 local function entries(desktop)
     Engine.install()
     local function row(opts)return require("ui.themes.widgets.row").widget(opts)end
-    local function toggle(key,title,subtitle)
-        return function(width)return row{width=width,title=title,subtitle=subtitle,
+    local function toggle(key,title,subtitle,icon)
+        return function(width)return row{width=width,title=title,subtitle=subtitle,icon=icon,
             toggle=Engine.config()[key],callback=function()Engine.set(key,not Engine.config()[key],desktop)end}end
     end
     local function selectRow(key,title,choices)
@@ -14,10 +14,10 @@ local function entries(desktop)
             local Row=require("ui.themes.widgets.row")
             local current=Engine.config()[key]
             local function apply(id)Engine.set(key,id,desktop)end
-            if Row.choice then return Row.choice{width=width,title=_(title),items=items,current=current,on_select=apply}end
+            if Row.choice then return Row.choice{width=width,title=_(title),icon="palette",items=items,current=current,on_select=apply}end
             local status
             for _idx,item in ipairs(items)do if item.value==current then status=item.text end end
-            return Row.widget{width=width,title=_(title),status=status,callback=function()
+            return Row.widget{width=width,title=_(title),icon="palette",status=status,callback=function()
                 require("ui.themes.widgets.list"):new{title=_(title),items=items,current=current,centered=true,on_select=apply}:show()
             end}
         end
@@ -29,14 +29,14 @@ local function entries(desktop)
         title="Moonflow",subtitle="流动的是月光还是你的眼睛",
         page={title="moonflow",sections=function()
             local sections={{title="桌面底栏",rows={
-                toggle("enabled","启用底栏增强",Engine.status()),
-                toggle("navbar_labels","显示文字","关闭后仅显示图标，长按查看名称"),
+                toggle("enabled","启用底栏增强",Engine.status(),"bottom_navigation"),
+                toggle("navbar_labels","显示文字","关闭后仅显示图标，长按查看名称","text_fields"),
                 selectRow("navbar_style","底栏样式",styles),
-                toggle("navbar_compact","紧凑布局","缩小底栏高度与图标，增加内容空间"),
+                toggle("navbar_compact","紧凑布局","缩小底栏高度与图标，增加内容空间","density_small"),
             }},{title="阅读侧栏底栏",rows={
-                toggle("sidebar_labels","显示文字","可与桌面底栏分别设置"),
+                toggle("sidebar_labels","显示文字",nil,"text_fields"),
                 selectRow("sidebar_style","侧栏底栏样式",styles),
-                toggle("sidebar_compact","紧凑布局","仅影响阅读侧栏，不改变桌面尺寸"),
+                toggle("sidebar_compact","紧凑布局",nil,"density_small"),
             }},
             {title="可选首页组件",rows={
                 function(width)return row{width=width,title=_("像素读书伴侣"),icon="pets",kind="nav",
@@ -78,11 +78,11 @@ local function entries(desktop)
                         end}
                 end,
                 function(width)return row{width=width,title=_("正文样式"),icon="format_quote",kind="nav",
-                    subtitle=_("管理预设、查看示例与恢复原文"),
+                    subtitle=_("内置预设、AI 新建与恢复原文"),
                     callback=function()require("moonflow_home.reading_style").open(nil,desktop)end}end,
             }},
             {title=_("版本与维护"),rows={
-                function(width)return row{width=width,title=_("当前版本"),status=Engine.VERSION,chevron=false}end,
+                function(width)return row{width=width,title=_("当前版本"),icon="info",status=Engine.VERSION,chevron=false}end,
                 function(width)return row{width=width,title=_("检查更新"),icon="system_update",
                     callback=function()require("moonflow_home.market").open(desktop)end}end,
             }}}

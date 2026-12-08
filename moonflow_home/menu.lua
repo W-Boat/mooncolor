@@ -5,6 +5,17 @@ local Settings=require("moonflow_home.vendor.settings")
 local Assets=require("moonflow_home.vendor.assets")
 local Store=require("moonflow_home.store")
 local _=require("moonflow_home.l10n")
+local icons={
+    ["角色"]="pets",["气泡样式"]="chat_bubble",["你的称呼"]="badge",
+    ["左侧装饰"]="chair",["右侧装饰"]="chair",["台词来源"]="source",
+    ["对事件作出反应"]="sentiment_satisfied",["角色位置"]="pin_drop",["整体对齐"]="format_align_center",
+    ["发言加粗"]="format_bold",["副文加粗"]="format_bold",
+    ["每日阅读分钟数（0 关闭）"]="schedule",["年度读完本数（0 关闭）"]="library_books",
+    ["跟随月读年度目标"]="flag",["在快捷面板显示伴侣"]="dashboard",
+    ["面板角色位置"]="pin_drop",["面板整体对齐"]="format_align_center",
+    ["素材、台词与引言目录"]="folder",["重新扫描素材"]="refresh",
+    ["打开阅读副驾驶"]="assistant",["启用 AI 话题"]="auto_awesome",["后台准备话题"]="schedule",
+}
 local function sheet(title,items)return require("ui.themes.widgets.sheet"):new{title=_(title),items=items}:show()end
 local function decorationSide(side,changed)
     local ids=Settings.decorIds(side)
@@ -39,17 +50,17 @@ function M.sections(desktop,changed)
     end
     local Row=require("ui.themes.widgets.row")
     local function action(title,subtitle,status,callback)
-        return function(width)return Row.widget{width=width,title=_(title),subtitle=subtitle and _(subtitle),status=status,callback=callback}end
+        return function(width)return Row.widget{width=width,title=_(title),icon=icons[title],subtitle=subtitle and _(subtitle),status=status,callback=callback}end
     end
     local function boolean(title,get,set)
-        return function(width)return Row.widget{width=width,title=_(title),toggle=get(),callback=function()set(not get());changed()end}end
+        return function(width)return Row.widget{width=width,title=_(title),icon=icons[title] or "chat",toggle=get(),callback=function()set(not get());changed()end}end
     end
     local function choice(title,values,get,set)
         return function(width)
             local choices=type(values)=="function"and values()or values
             local items={}
             for _idx,item in ipairs(choices)do items[#items+1]={value=item[1],text=_(item[2])}end
-            return require("moonflow_home.choice").row{width=width,title=_(title),items=items,current=get(),on_select=function(value)
+            return require("moonflow_home.choice").row{width=width,title=_(title),icon=icons[title],items=items,current=get(),on_select=function(value)
                 set(value)
                 changed()
                 if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
@@ -74,7 +85,7 @@ function M.sections(desktop,changed)
     end
     local function number(title,key,min,max,suffix)
         return function(width)
-            return Row.widget{width=width,title=_(title),status=O.get(key)..(suffix or ""),status_on=true,
+            return Row.widget{width=width,title=_(title),icon=icons[title] or "format_size",status=O.get(key)..(suffix or ""),status_on=true,
                 callback=function()
                     O.number(_(title),key,min,max,function()
                         changed()
@@ -148,11 +159,6 @@ function M.sections(desktop,changed)
             end
         end),
         boolean("后台准备话题",function()return O.get("critter_ai_auto")end,function(v)O.set("critter_ai_auto",v)end),
-        function(width)
-            local explanation=_("读书、日常和趣味话题共用一批。无网或未配置 AI 时使用本地话题。后台模式每天最多生成一次。")
-            if Row.note then return Row.note(width,explanation) end
-            return require("ui.themes.widgets.text").box("caption",explanation,width)
-        end,
     }}
     for _idx,section in ipairs(sections)do section.title=_(section.title)end
     return sections

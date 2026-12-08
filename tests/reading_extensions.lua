@@ -153,6 +153,99 @@ check("native preset manager opens from desktop with five usable preset previews
     Style.preview,Row.widget=oldPreview,oldWidget
     package.loaded[overlayName]=oldOverlay
 end)
+check("AI preset validation, revision, literal matching and saved reuse", function()
+    local Custom=require("moonflow_home.style_presets")
+    local original=saved.reading_style_presets
+    saved.reading_style_presets=nil
+    assert(not Custom.validate{title="<script>",layout="card",palette="blue",prefixes={},quotation=true})
+    assert(not Custom.validate{title="引用",layout="url()",palette="blue",prefixes={},quotation=true})
+    assert(not Custom.validate{title="引用",layout="card",palette="blue",prefixes={},quotation=false})
+    local data={title="任务卡片",layout="card",palette="blue",prefixes={"[任务]"},quotation=false,
+        css="display:none",html="<script>"}
+    local record=assert(Custom.save(data))
+    assert(record.id=="custom1" and record.revision==1 and record.css:find("#E9F0F6",1,true))
+    assert(not saved.reading_style_presets[record.id].css and #Custom.list()==1)
+    local html='<html><body><p><span>&#91;任务]</span> 去北门。</p><p>无标记段落。</p>'
+        ..'<div title=" style=提示" style="margin: 0">[任务] 复核</div><p><i>普通内容</i></p></body></html>'
+    local output,count=Style.transform(html,record.id,"无标记段落。")
+    assert(count==3 and output:find('<span>&#91;任务]</span> 去北门。',1,true))
+    assert(output:find('title=" style=提示" style="margin: 0; border:',1,true))
+    assert(output:find('<p><i>普通内容</i></p>',1,true) and not output:find("display:none",1,true))
+    data.palette="green"
+    local edited=assert(Custom.save(data,record))
+    assert(edited.id==record.id and edited.revision==2 and not Custom.save(data,record))
+    assert(Custom.get(record.id).css:find("#E9F1EC",1,true))
+    saved.reading_style_presets=original
+end)
+check("Moon selection AI preview saves an offline preset and reopens the chapter at the original location",function()
+    local Custom=require("moonflow_home.style_presets")
+    local modules={"reader.session","reader.context","reader.prefs","ai","json","ui.themes.widgets.input",
+        "ui.themes.widgets.text_viewer","ui.themes.widgets.progress_dialog","utils.extension","book.store","docsettings"}
+    local previous={}
+    for _,name in ipairs(modules)do previous[name]=package.loaded[name]end
+    local settings={saved.reading_styles,saved.reading_style_presets,saved.reading_style_anchors}
+    saved.reading_styles,saved.reading_style_presets,saved.reading_style_anchors=nil,nil,nil
+    local file=TEST_SETTINGS.."/1.html"
+    local fd=assert(io.open(file,"wb"));fd:write('<html><body><p><strong>北门有守卫。</strong></p></body></html>');fd:close()
+    local paths=require("utils.paths")
+    local oldOrigin,oldAvailable=paths.chapterOrigin,Style.chapter_available
+    paths.chapterOrigin=function(path)return path end
+    local lfs=require("libs/libkoreader-lfs")
+    local oldAttributes=lfs.attributes
+    lfs.attributes=function(path,key)
+        if key then return oldAttributes(path,key)end
+        local f=io.open(path,"rb")
+        if f then local size=f:seek("end");f:close();return {mode="file",size=size,modification=1}end
+    end
+    local hooks={}
+    package.loaded["utils.extension"]={POINTS={['reader.chapter_variant']=true,['note.chapter_variants']=true,
+        ['note.derived_dirs']=true,['highlight.buttons']=true},call=function()end,
+        add=function(key,value)hooks[key]=value end}
+    local snapshot={identity={source_id="local",stable_id="book",source={type="chapter"},chapter_idx=1}}
+    package.loaded["reader.session"]={current=function()return snapshot end}
+    package.loaded["reader.context"]={selection=function()return {paragraph="北门有守卫。"}end}
+    package.loaded["reader.prefs"]={capture=function()end}
+    package.loaded["book.store"]={touch=function()return true end}
+    local position={}
+    package.loaded.docsettings={open=function()return {saveSetting=function(_,key,value)position[key]=value end,flush=function()end}end}
+    local input,waiting,preview,reply,payload,switched,closed,cancelled
+    package.loaded["ui.themes.widgets.input"]={new=function(_,opts)input=opts;return {show=function()end}end}
+    package.loaded["ui.themes.widgets.progress_dialog"]={new=function(_,opts)
+        waiting=opts;return {show=function()end,close=function()opts.close_callback()end}
+    end}
+    package.loaded["ui.themes.widgets.text_viewer"]={setContent=function()end,new=function(_,opts)
+        preview=opts;return {show=function()end,close=function()end}
+    end}
+    package.loaded.json={encode=function(data)payload=data;return "encoded"end}
+    package.loaded.ai={isConfigured=function()return true end,jsonExtract=function(messages,opts,callback)
+        assert(#messages==2 and opts.max_tokens==420)
+        reply=callback
+        return {cancel=function()cancelled=true end}
+    end}
+    local ui={document={file=file,getXPointer=function()return "/body/p[1]"end},
+        rolling={getLastPercent=function()return .4 end},switchDocument=function(_,path)switched=path end}
+    Style.attach(function(object,key,value)object[key]=value end)
+    local factory=hooks["highlight.buttons"].factory
+    local selection=factory{ui=ui,selected_text={text="北门"},onClose=function()closed=true end}
+    assert(selection.show_in_highlight_dialog_func());selection.callback()
+    assert(closed and input.validate(""));input.callback("")
+    assert(payload.excerpt=="北门有守卫。" and payload.description=="")
+    waiting.close_callback()
+    local data={title="场景框",layout="card",palette="green",prefixes={"场景："},quotation=false}
+    reply(data);assert(cancelled and not preview and #Custom.list()==0)
+    selection.callback();input.callback("用绿色")
+    reply(data)
+    assert(preview.html:find(' style=',1,true) and #Custom.list()==0)
+    preview.buttons[1].callback()
+    assert(#Custom.list()==1 and saved.reading_styles["5:localbook"]=="custom1")
+    assert(switched and switched~=file and position.last_xpointer=="/body/p[1]" and position.last_percent==.4)
+    local styled=assert(io.open(switched,"rb"));local html=styled:read("*a");styled:close()
+    assert(html:find(' style=',1,true) and html:find('<strong>北门有守卫。</strong>',1,true))
+    assert(paths.chapterOrigin(switched)==file and hooks["note.derived_dirs"]:match("custom1$"))
+    for _,name in ipairs(modules)do package.loaded[name]=previous[name]end
+    saved.reading_styles,saved.reading_style_presets,saved.reading_style_anchors=unpack(settings,1,3)
+    paths.chapterOrigin,Style.chapter_available,lfs.attributes=oldOrigin,oldAvailable,oldAttributes
+end)
 check("EPUB edition preserves resources, stores mimetype first, and writes only a derived file",function()
     local zip,fs,json=package.loaded["ffi/archiver"],package.loaded["utils.fs"],package.loaded.json
     local folder=TEST_SETTINGS.."/epub"
@@ -196,7 +289,9 @@ check("Moon IME themes style actual letter keys without touching native keyboard
     local oldColor, oldColorEnabled = Device.hasColorScreen, Device.screen.isColorEnabled
     local oldTheme, oldFace = Theme.current, Theme.face
     local oldLightGray = BB.COLOR_LIGHT_GRAY
-    BB.COLOR_LIGHT_GRAY = 204
+    local ffi=require("ffi")
+    local Color=ffi.metatype("struct { unsigned char gray; }",{__eq=function(a,b)return a.gray==b.gray end})
+    BB.COLOR_LIGHT_GRAY = Color(204)
     local O = require("moonflow_home.options")
     local oldStyle = O.get("ime_clean_style")
     local Strip, Keyboard = {}, {}
@@ -208,7 +303,7 @@ check("Moon IME themes style actual letter keys without touching native keyboard
         local icon={text="",face=originalFace,free=function()error("reshaped symbol font")end}
         self.letter,self.iconLabel=letter,icon
         self.key={keyboard=self,key="a",width=25,height=36,{background=255,{letter}}}
-        self.shift={keyboard=self,key="shift",width=28,height=36,{background=BB.COLOR_LIGHT_GRAY,{icon}}}
+        self.shift={keyboard=self,key="shift",width=28,height=36,{background=Color(204),{icon}}}
         self.strip=moon and Strip:new{face=originalFace,dimen={w=250,h=30},gap=1,cells={}} or {}
         local panel={background=255,{{self.strip}}}
         self[1]={panel}

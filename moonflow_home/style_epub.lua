@@ -62,9 +62,10 @@ function M.build(origin,dir,sig,transform)
     if not ok or count==0 then
         os.remove(tmp)
         if ok then
-            local meta=require("json").encode{origin=origin,signature=sig,no_matches=true}
+            local exists=require("libs/libkoreader-lfs").attributes(target,"mode")=="file"
+            local meta=require("json").encode{origin=origin,file=exists and target or nil,signature=sig,no_matches=true}
             require("utils.fs").write(dir.."/meta.json",meta)
-            return {err="本书未找到符合该预设的段落，继续阅读原文"}
+            return {no_matches=true}
         end
         return {err=tostring(count)}
     end

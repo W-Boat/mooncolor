@@ -38,13 +38,16 @@ local function palette(engine)
     local br,bg,bb=rgb(config.status_background)
     local tr,tg,tb=rgb(config.status_text)
     if not br then br,bg,bb=fromTheme(color.page) end
-    if not tr then tr,tg,tb=fromTheme(color.ink) end
-    local base,ink=luminance(br,bg,bb),luminance(tr,tg,tb)
-    if (math.max(base,ink)+.05)/(math.min(base,ink)+.05)<4.5 then
-        tr=base>=.179 and 0 or 255
-        tg,tb=tr,tr
+    if not tr and config.status_background~="" then
+        tr,tg,tb=fromTheme(color.ink)
+        local base,ink=luminance(br,bg,bb),luminance(tr,tg,tb)
+        if (math.max(base,ink)+.05)/(math.min(base,ink)+.05)<4.5 then
+            tr=base>=.179 and 0 or 255
+            tg,tb=tr,tr
+        end
     end
-    return BB.ColorRGB32(tr,tg,tb,255),config.status_background~="" and BB.ColorRGB32(br,bg,bb,255) or nil
+    return tr and BB.ColorRGB32(tr,tg,tb,255),
+        config.status_background~="" and BB.ColorRGB32(br,bg,bb,255) or nil
 end
 
 function M.install(engine,assign)
@@ -57,7 +60,7 @@ function M.install(engine,assign)
     assign(Topbar,"build",function(self,...)
         local radius=engine.config().status_radius or 0
         local ink,bg=palette(engine)
-        if not ink and radius==0 then return build(self,...) end
+        if not ink and not bg and radius==0 then return build(self,...) end
         if radius>0 and not bg then
             local Theme=require("ui.themes")
             local colors=Theme.current().color
@@ -81,9 +84,7 @@ function M.install(engine,assign)
         end
         if icon then return Icon.widget{name=icon,size=14,color=ink} end
         local Text=require("ui.themes.widgets.text")
-        local widget=Text.line("caption",text,{color=0})
-        widget.fgcolor=ink
-        return Text.tint(widget)
+        return Text.line("caption",text,{color=ink,width=max_width})
     end)
     assign(Topbar,"row",function(w,h,left,right)
         local widget=row(w,h,left,right)
@@ -91,14 +92,15 @@ function M.install(engine,assign)
             local color,paint=active_bg,widget.paintTo
             local radius=math.min(require("ui.themes").px(active_radius),math.floor(math.min(w,h)/2))
             local rgb=not require("ffi/blitbuffer").isColor8(color)
-            local method=radius>0 and (rgb and "paintRoundedRectRGB32"or "paintRoundedRect")
-                or (rgb and "paintRectRGB32"or "paintRect")
+            local rounded=rgb and "paintRoundedRectRGB32" or "paintRoundedRect"
+            local rectangle=rgb and "paintRectRGB32" or "paintRect"
             function widget:paintTo(bb,x,y)
-                local draw=radius>0 and bb[method]
+                local rect=bb[rectangle]
+                local draw=radius>0 and bb[rounded]
                 if draw then
                     draw(bb,x,y,w,h,color,radius)
+                    rect(bb,x,y,w,radius,color)
                 else
-                    local rect=rgb and bb.paintRectRGB32 or bb.paintRect
                     rect(bb,x,y,w,h,color)
                 end
                 return paint(self,bb,x,y)
@@ -110,11 +112,11 @@ end
 
 function M.rows(engine,desktop)
     local _=require("moonflow_home.l10n")
-    local function edit(key,title)
+    local function edit(key,title,icon)
         return function(width)
             local Row=require("ui.themes.widgets.row")
             local value=engine.config()[key]
-            return Row.widget{width=width,title=_(title),status=value=="" and _("跟随月读") or "#"..value,status_on=true,
+            return Row.widget{width=width,title=_(title),icon=icon,status=value=="" and _("跟随月读") or "#"..value,status_on=true,
                 callback=function()
                     local function set(hex)engine.set(key,hex,desktop)end
                     local items={}
@@ -138,14 +140,14 @@ function M.rows(engine,desktop)
     end
     local rows={}
     if M.supported()then
-        rows={edit("status_text","文字与图标颜色"),edit("status_background","背景颜色")}
+        rows={edit("status_text","文字与图标颜色","format_color_text"),edit("status_background","背景颜色","palette")}
     end
     rows[#rows+1]=function(width)
         local Row=require("ui.themes.widgets.row")
         local radius=engine.config().status_radius or 0
-        return Row.widget{width=width,title=_("背景圆角"),icon="rounded_corner",status=radius==0 and _("关闭")or tostring(radius),
+        return Row.widget{width=width,title=_("背景底部圆角"),icon="rounded_corner",status=radius==0 and _("关闭")or tostring(radius),
             status_on=true,callback=function()
-                require("moonflow_home.options").spin(_("背景圆角"),engine.config().status_radius or 0,0,24,nil,function(value)
+                require("moonflow_home.options").spin(_("背景底部圆角"),engine.config().status_radius or 0,0,24,nil,function(value)
                     engine.set("status_radius",value,desktop)
                 end)
             end}
