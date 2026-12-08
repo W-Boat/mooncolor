@@ -127,10 +127,12 @@ function M.splitSessions(rows,result,start,finish)
 end
 function M.invalidate(ctx)ctx.moonflow_memo=nil end
 function M.signature(data)
+    if data.signature then return data.signature end
     local out={data.day,tostring(data.total),data.error or ""}
     local keys={};for k in pairs(data.daily)do keys[#keys+1]=k end;table.sort(keys)
     for _,k in ipairs(keys)do out[#out+1]=k..":"..data.daily[k]end
     for _,row in ipairs(data.weekdays)do for _,n in ipairs(row)do out[#out+1]=tostring(n)end end
-    return table.concat(out,"|")
+    data.signature=table.concat(out,"|")
+    return data.signature
 end
 return M

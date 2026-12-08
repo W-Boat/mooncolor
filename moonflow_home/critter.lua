@@ -165,10 +165,7 @@ function M:dirty()
 end
 function M:showSettings(desktop)
     desktop=desktop or self.ctx and self.ctx.desktop
-    return require("moonflow_home.menu").open(desktop,function()
-        self.facts=nil;Companion.shown=nil;Companion.notify()
-        if desktop then require("moonflow_engine").refresh(desktop)end
-    end)
+    return require("moonflow_home.menu").open(desktop)
 end
 function M:requestFacts()
     if self.panel then return end -- quick panel only uses already known facts
@@ -198,6 +195,10 @@ function M:requestFacts()
 end
 function M:onActivate()
     if self.panel then return end
+    if self.layout_pending then
+        self.layout_pending=nil
+        self:refresh()
+    end
     local cached=Facts.cached(self.ctx)
     if self.pending or not cached or self.day~=os.date("%Y-%m-%d")then
         self.pending=nil;self.day=os.date("%Y-%m-%d");self:requestFacts()

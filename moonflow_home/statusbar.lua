@@ -31,7 +31,7 @@ local function palette(engine)
     local config=engine.config()
     if config.status_text=="" and config.status_background=="" then return end
     local screen=require("device").screen
-    if not (screen.isColorEnabled and screen:isColorEnabled()) then return end
+    if not (M.supported() and screen.isColorEnabled and screen:isColorEnabled()) then return end
     local Theme=require("ui.themes")
     local BB=require("ffi/blitbuffer")
     local color=Theme.current().color
@@ -48,19 +48,24 @@ local function palette(engine)
 end
 
 function M.install(engine,assign)
-    if not M.supported() then return end
     local ok,Topbar=pcall(require,"desktop.topbar")
     if not ok or type(Topbar.metric)~="function" or type(Topbar.row)~="function" then return end
     local metric,row=Topbar.metric,Topbar.row
-    local active_ink,active_bg
+    local active_ink,active_bg,active_radius
     local build=Topbar.build
     if type(build)~="function" then return end
     assign(Topbar,"build",function(self,...)
+        local radius=engine.config().status_radius or 0
         local ink,bg=palette(engine)
-        if not ink then return build(self,...) end
-        active_ink,active_bg=ink,bg
+        if not ink and radius==0 then return build(self,...) end
+        if radius>0 and not bg then
+            local Theme=require("ui.themes")
+            local colors=Theme.current().color
+            bg=Theme.color(Theme.mix(colors.page,colors.ink,.07))
+        end
+        active_ink,active_bg,active_radius=ink,bg,radius
         local built,widget=pcall(build,self,...)
-        active_ink,active_bg=nil,nil
+        active_ink,active_bg,active_radius=nil,nil,nil
         if not built then error(widget,0) end
         return widget
     end)
@@ -84,8 +89,13 @@ function M.install(engine,assign)
         local widget=row(w,h,left,right)
         if active_bg then
             local color,paint=active_bg,widget.paintTo
+            local radius=math.min(require("ui.themes").px(active_radius),math.floor(math.min(w,h)/2))
+            local rgb=not require("ffi/blitbuffer").isColor8(color)
+            local method=radius>0 and (rgb and "paintRoundedRectRGB32"or "paintRoundedRect")
+                or (rgb and "paintRectRGB32"or "paintRect")
             function widget:paintTo(bb,x,y)
-                bb:paintRectRGB32(x,y,w,h,color)
+                local draw=bb[method] or (rgb and bb.paintRectRGB32 or bb.paintRect)
+                draw(bb,x,y,w,h,color,radius)
                 return paint(self,bb,x,y)
             end
         end
@@ -99,7 +109,7 @@ function M.rows(engine,desktop)
         return function(width)
             local Row=require("ui.themes.widgets.row")
             local value=engine.config()[key]
-            return Row.widget{width=width,title=_(title),status=value=="" and _("跟随月读") or "#"..value,
+            return Row.widget{width=width,title=_(title),status=value=="" and _("跟随月读") or "#"..value,status_on=true,
                 callback=function()
                     local function set(hex)engine.set(key,hex,desktop)end
                     local items={}
@@ -121,7 +131,21 @@ function M.rows(engine,desktop)
                 end}
         end
     end
-    return {edit("status_text","文字与图标颜色"),edit("status_background","背景颜色")}
+    local rows={}
+    if M.supported()then
+        rows={edit("status_text","文字与图标颜色"),edit("status_background","背景颜色")}
+    end
+    rows[#rows+1]=function(width)
+        local Row=require("ui.themes.widgets.row")
+        local radius=engine.config().status_radius or 0
+        return Row.widget{width=width,title=_("背景圆角"),icon="rounded_corner",status=radius==0 and _("关闭")or tostring(radius),
+            status_on=true,callback=function()
+                require("moonflow_home.options").spin(_("背景圆角"),engine.config().status_radius or 0,0,24,nil,function(value)
+                    engine.set("status_radius",value,desktop)
+                end)
+            end}
+    end
+    return rows
 end
 
 return M

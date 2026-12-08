@@ -14,9 +14,17 @@ local function phraseOptions()
     parts[#parts+1]=tostring(mtime)
     return {builtin=source~="custom",enabled=enabled,custom=custom},table.concat(parts,"|")
 end
-function M.notify()
+function M.notify(layout_changed)
     M.revision=M.revision+1
-    for c in pairs(M.live)do if c.active and c.slot then c:refresh()else c.pending=true end end
+    for c in pairs(M.live)do
+        if c.active and c.slot then
+            c:refresh()
+        elseif layout_changed then
+            c.layout_pending=true
+        else
+            c.pending=true
+        end
+    end
 end
 function M.reply(reply,owner)
     M.ai_exchange=nil

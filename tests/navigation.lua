@@ -126,11 +126,11 @@ end)
 check("settings-and-main-only-expose-requested-features",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
     local sections=desc.provides.features.setting.entries({updateView=function()end})[1].page.sections()
-    assert(#sections==4 and #sections[1].rows==4 and #sections[2].rows==3)
+    assert(#sections==5 and #sections[1].rows==4 and #sections[2].rows==3 and #sections[3].rows==1)
     local hasColorScreen=Device.hasColorScreen
     Device.hasColorScreen=function()return true end
     local color=desc.provides.features.setting.entries({updateView=function()end})[1].page.sections()
-    assert(#color==5 and #color[3].rows==2)
+    assert(#color==5 and #color[3].rows==3)
     Device.hasColorScreen=hasColorScreen
     assert(#desc.provides.home_widgets==2 and not package.loaded["moonflow_home.critter"])
     assert(desc.provides.features.panel=="moonflow_home.copilot")

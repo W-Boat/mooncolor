@@ -2,7 +2,7 @@
 local root=require("moonflow_home.paths").getPluginDir()
 local Engine={ID="ext.moonflow",VERSION=dofile(root.."_meta.lua").version,installed=false,coverage={}}
 local defaults={enabled=true,navbar_style="pill",navbar_labels=true,navbar_compact=false,
-    sidebar_style="pill",sidebar_labels=true,sidebar_compact=false,status_text="",status_background=""}
+    sidebar_style="pill",sidebar_labels=true,sidebar_compact=false,status_text="",status_background="",status_radius=0}
 local styles={native=true,pill=true,line=true,tonal=true,top=true,dot=true,simpleui=true,floating=true}
 local config,Settings
 function Engine.reload()config=nil end
@@ -14,6 +14,8 @@ function Engine.config()
     for key,value in pairs(defaults)do
         if type(saved[key])==type(value)then config[key]=saved[key]else config[key]=value end
     end
+    local radius=config.status_radius
+    if radius<0 or radius>24 or radius~=math.floor(radius)then config.status_radius=0 end
     if not styles[config.navbar_style]then config.navbar_style="pill"end
     for _,key in ipairs{"style","labels","compact"}do
         if saved["sidebar_"..key]==nil then config["sidebar_"..key]=config["navbar_"..key]end
@@ -58,6 +60,7 @@ end
 function Engine.set(key,value,desktop)
     if not Engine.install()then return false end
     if defaults[key]==nil or type(defaults[key])~=type(value)then return false end
+    if key=="status_radius" and (value<0 or value>24 or value~=math.floor(value))then return false end
     local status_color=key=="status_text" or key=="status_background"
     if status_color and value~="" and not value:match("^%x%x%x%x%x%x$") then return false end
     if(key=="navbar_style"or key=="sidebar_style")and not styles[value]then return false end
@@ -65,8 +68,12 @@ function Engine.set(key,value,desktop)
     Settings.getSource(Engine.ID)[key]=value
     Settings.saveSource(Engine.ID)
     Engine.reload()
-    if status_color and desktop and not desktop.closed and desktop.topbar and desktop.updateTopbar then
-        desktop:updateTopbar()
+    if status_color or key=="status_radius" then
+        if desktop and not desktop.closed then
+            if desktop.topbar and desktop.updateTopbar then desktop:updateTopbar()
+            else desktop:updateView()end
+            if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+        end
     else
         Engine.refresh(desktop)
     end

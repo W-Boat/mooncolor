@@ -45,7 +45,8 @@ local function entries(desktop)
                 function(width)return row{width=width,title=_("阅读热力图 · SimpleUI"),icon="local_fire_department",kind="nav",
                     status=require("moonflow_home.heatmap").styleName(),
                     callback=function()
-                        require("moonflow_home.heatmap").settings(function()Engine.refresh(desktop)end,desktop)
+                        local Heatmap=require("moonflow_home.heatmap")
+                        Heatmap.settings(Heatmap.refreshVisible,desktop)
                     end}end,
             }},
             {title=_("版本与维护"),rows={
@@ -54,9 +55,7 @@ local function entries(desktop)
                     callback=function()require("moonflow_home.market").open(desktop)end}end,
             }}}
             local statusbar=require("moonflow_home.statusbar")
-            if statusbar.supported()then
-                table.insert(sections,3,{title=_("彩屏状态栏"),rows=statusbar.rows(Engine,desktop)})
-            end
+            table.insert(sections,3,{title=_("状态栏"),rows=statusbar.rows(Engine,desktop)})
             return sections
         end}}}
 end

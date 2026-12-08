@@ -35,8 +35,7 @@ local function decorationSide(side,changed)
 end
 function M.sections(desktop,changed)
     changed=changed or function()
-        local C=require("moonflow_home.companion");C.shown=nil;C.notify()
-        if desktop then desktop:updateView()end
+        local C=require("moonflow_home.companion");C.shown=nil;C.notify(true)
     end
     local Row=require("ui.themes.widgets.row")
     local function action(title,subtitle,status,callback)
@@ -74,7 +73,15 @@ function M.sections(desktop,changed)
         end
     end
     local function number(title,key,min,max,suffix)
-        return action(title,nil,tostring(O.get(key))..(suffix or ""),function()O.number(title,key,min,max,changed)end)
+        return function(width)
+            return Row.widget{width=width,title=_(title),status=O.get(key)..(suffix or ""),status_on=true,
+                callback=function()
+                    O.number(_(title),key,min,max,function()
+                        changed()
+                        if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
+                    end,suffix)
+                end}
+        end
     end
     local sections={
         {title="伴侣 · 角色与气泡",rows={

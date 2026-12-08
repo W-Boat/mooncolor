@@ -36,14 +36,14 @@ function M.set(key,value)
     local S=require("utils.settings");S.getSource("ext.moonflow")[key]=value;S.saveSource("ext.moonflow")
     return true
 end
-function M.number(title,key,min,max,changed)
-    return require("ui.themes.widgets.input"):new{title=title,
-        fields={{text=tostring(M.get(key)),input_type="number"}},
-        validate=function(text)
-            local n=tonumber(text)
-            return n and n==math.floor(n)and n>=min and n<=max
-        end,
-        callback=function(text)if M.set(key,tonumber(text))and changed then changed()end end,
-    }:show()
+function M.spin(title,value,min,max,suffix,callback)
+    return require("ui.themes.widgets.spin"):new{title=title,
+        fields={{value=value,min=min,max=max,step=1,format=function(n)return n..(suffix or "")end}},
+        callback=callback}:show()
+end
+function M.number(title,key,min,max,changed,suffix)
+    return M.spin(title,M.get(key),min,max,suffix,function(value)
+        if M.set(key,value)and changed then changed()end
+    end)
 end
 return M

@@ -289,3 +289,18 @@ check("real-moon-registry-accepts-lazy-home-classes-and-guards-lifecycle",functi
         c:activate();c.slot:paintTo(Kit.canvas(),0,0);c:onEvent("stats_changed");c:deactivate();c:destroy()
     end
 end)
+check("heatmap-style-refreshes-reuse-statistics-even-after-100-rebuilds",function()
+    local Heatmap=require("moonflow_home.heatmap")
+    local opts=require("moonflow_home.options")
+    local previous=opts.get("heatmap_mode")
+    opts.set("heatmap_mode","calendar")
+    local card=Heatmap:new()
+    local before=db_calls.daily
+    card:build({source={id="local"}},{width=600,height=200})
+    card:activate()
+    assert(db_calls.daily==before+1)
+    for i=1,100 do Heatmap.refreshVisible()end
+    assert(db_calls.daily==before+1)
+    card:destroy()
+    opts.set("heatmap_mode",previous)
+end)

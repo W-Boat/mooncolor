@@ -37,6 +37,8 @@ check("statusbar-settings-use-native-selection-and-validate-custom-hex",function
     Row.widget=function(opts)return opts end
     List.new=function(_,opts)list=opts;return {show=function()end}end
     Input.new=function(_,opts)input=opts;return {show=function()end}end
+    local hasColor=Device.hasColorScreen
+    Device.hasColorScreen=function()return true end
     local engine={config=function()return {status_text="223E55"}end,
         set=function(key,value)assert(key=="status_text");selected=value end}
     require("moonflow_home.statusbar").rows(engine)[1](600).callback()
@@ -45,5 +47,37 @@ check("statusbar-settings-use-native-selection-and-validate-custom-hex",function
     list.on_select("custom")
     assert(not input.validate("AB") and input.validate("#123abc"))
     input.callback("#123abc");assert(selected=="123ABC")
+    Device.hasColorScreen=hasColor
     Row.widget,List.new,Input.new=widget,listNew,inputNew
+end)
+check("statusbar-setting-refreshes-overlay-without-rebuilding-desktop",function()
+    local topbar,overlay=0,0
+    local desktop={topbar={},updateTopbar=function()topbar=topbar+1 end,
+        settings_overlay={updateView=function()overlay=overlay+1 end},
+        updateView=function()error("statusbar should not rebuild the desktop")end}
+    local old=Engine.config().status_background
+    local value=old=="345678" and "456789" or "345678"
+    assert(Engine.set("status_background",value,desktop))
+    assert(Engine.config().status_background==value and topbar==1 and overlay==1)
+    assert(Engine.set("status_radius",12,desktop))
+    assert(Engine.config().status_radius==12 and topbar==2 and overlay==2)
+    assert(not Engine.set("status_radius",25,desktop))
+    Engine.set("status_radius",0)
+    Engine.set("status_background",old)
+end)
+check("monochrome-statusbar-uses-rounded-gray-background",function()
+    local name="desktop.topbar"
+    local previous=package.loaded[name]
+    local bar={metric=function()end,row=function()return {paintTo=function()end}end}
+    function bar:build()return self.row(100,20,{}, {})end
+    package.loaded[name]=bar
+    local settings={status_text="",status_background="",status_radius=24}
+    require("moonflow_home.statusbar").install({config=function()return settings end},
+        function(obj,key,value)obj[key]=value end)
+    local painted
+    bar:build():paintTo({paintRoundedRect=function(_,x,y,w,h,color,radius)
+        assert(w==100 and h==20 and radius<=10 and BB.isColor8(color));painted=true
+    end},0,0)
+    assert(painted)
+    package.loaded[name]=previous
 end)

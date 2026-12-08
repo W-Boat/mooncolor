@@ -13,6 +13,7 @@ local Paint=require("moonflow_home.paint")
 local M=setmetatable({id="ext.moonflow.heatmap",label="阅读热力图 · SimpleUI",icon="calendar_view_month",category="stats",
     hint="日历 / 星期时段 / 小时柱图，保留月读原生组件"},Base)
 M.__index=M
+M.live=setmetatable({},{__mode="k"})
 local Plot=Container:extend{}
 function Plot:init()
     self.dimen=Geom:new{w=self.width,h=self.height};self.rects={};self.positions={}
@@ -32,6 +33,7 @@ end
 function M:heightRange()return {height=Theme.px(220),min=Theme.px(180)}end
 function M:createWidget()
     self.pending=nil
+    M.live[self]=true
     local mode=Options.get("heatmap_mode");local weeks=Options.get("heatmap_weeks")
     local data=self.collected or Data.collect(self.ctx,weeks,mode~="calendar");self.collected=nil
     self.key,self.day=Data.signature(data),data.day
@@ -147,7 +149,7 @@ function M.settings(changed,desktop)
                     Options.number(title,key,min,max,function()
                         if changed then changed()end
                         if desktop.settings_overlay then desktop.settings_overlay:updateView()end
-                    end)
+                    end,suffix)
                 end}
         end
     end
@@ -170,12 +172,20 @@ function M.settings(changed,desktop)
         }}}
     end})
 end
+function M.refreshVisible()
+    for card in pairs(M.live)do
+        if card.active then card:refresh()else card.pending=true end
+    end
+end
 function M:showSettings()
-    M.settings(function()Data.invalidate(self.ctx);if self.slot then self:refresh()end end,self.ctx.desktop)
+    M.settings(M.refreshVisible,self.ctx.desktop)
+end
+function M:onDestroy()
+    M.live[self]=nil
 end
 function M:onActivate()
     if self.slot and(self.pending or self.day~=os.date("%Y-%m-%d"))then
-        self.pending=nil;Data.invalidate(self.ctx);self:refresh()
+        self:refresh()
     end
 end
 function M:onEvent(event)

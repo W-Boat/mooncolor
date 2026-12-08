@@ -233,7 +233,10 @@ check("native-settings-callbacks-fonts-goals-and-validation",function()
     local Row=require("ui.themes.widgets.row");local widget=Row.widget
     local Sheet=require("ui.themes.widgets.sheet");local new=Sheet.new
     local Input=require("ui.themes.widgets.input");local inputNew=Input.new
-    local shown,input;Row.widget=function(opts)return opts end
+    local shown,input,spin;Row.widget=function(opts)return opts end
+    local Spin=require("ui.themes.widgets.spin")
+    local spinNew=Spin.new
+    Spin.new=function(_,opts)spin=opts;return {show=function()end}end
     local choice=Row.choice
     Row.choice=function(opts)opts.callback=function()
         shown={items={}};for i,item in ipairs(opts.items)do shown.items[i]={callback=function()opts.on_select(item.value)end}end
@@ -253,7 +256,7 @@ check("native-settings-callbacks-fonts-goals-and-validation",function()
     rows["对事件作出反应"].callback();assert(not Settings.reactionsOn());Settings.setReactions(true)
     rows["角色位置"].callback();shown.items[2].callback();assert(O.get("critter_side")=="right")
     rows["整体对齐"].callback();shown.items[3].callback();assert(O.get("critter_align")=="right")
-    rows["整体缩放"].callback();assert(not input.validate("20")and input.validate("125"));input.callback("125")
+    rows["整体缩放"].callback();assert(spin.fields[1].min==50 and spin.fields[1].max==200);spin.callback(125)
     local fontPicker=package.loaded["ui.widgets.fontpicker"]
     local fontCatalog=package.loaded["ui.fonts.catalog"]
     local progress=package.loaded["ui.themes.widgets.progress_dialog"]
@@ -272,14 +275,14 @@ check("native-settings-callbacks-fonts-goals-and-validation",function()
     package.loaded["ui.widgets.fontpicker"]=fontPicker
     package.loaded["ui.fonts.catalog"]=fontCatalog
     package.loaded["ui.themes.widgets.progress_dialog"]=progress
-    rows["发言字号"].callback();input.callback("115");rows["副文大小"].callback();input.callback("90")
+    rows["发言字号"].callback();spin.callback(115);rows["副文大小"].callback();spin.callback(90)
     rows["发言加粗"].callback();rows["副文加粗"].callback();assert(not O.get("critter_text_bold")and O.get("critter_detail_bold"))
-    rows["每日阅读分钟数（0 关闭）"].callback();input.callback("25")
-    rows["年度读完本数（0 关闭）"].callback();input.callback("20")
+    rows["每日阅读分钟数（0 关闭）"].callback();spin.callback(25)
+    rows["年度读完本数（0 关闭）"].callback();spin.callback(20)
     assert(O.get("critter_goal")==25 and O.get("critter_annual_goal")==20)
     rows["重新扫描素材"].callback();rows["素材、台词与引言目录"].callback();assert(shown.title=="自定义素材")
     assert(changed>20)
-    Sheet.new=new;Input.new=inputNew;Row.widget=widget;Row.choice=choice
+    Sheet.new=new;Input.new=inputNew;Row.widget=widget;Row.choice=choice;Spin.new=spinNew
     for _,cat in ipairs(Phrases.CATEGORIES)do Settings.setCategory(cat.id,true)end
     Settings.setPick("suey");O.set("critter_scale",100);O.set("critter_font","pixel")
 end)
