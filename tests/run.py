@@ -110,6 +110,9 @@ lua.execute((ROOT/'tests/companion.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/reading_ai.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/keyboard_skin.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/status_and_life.lua').read_text(encoding='utf-8'))
+if os.environ.get("KOGAMES_TEST_SOURCE"):
+    lua.globals().KOGAMES_ROOT=Path(os.environ["KOGAMES_TEST_SOURCE"]).resolve().as_posix()
+    lua.execute((ROOT/'tests/life_kogames.lua').read_text(encoding='utf-8'))
 results=[dict(x.items())for x in lua.globals().results.values()]
 report={'version':lua.eval('Engine.VERSION'),'passed':len(results),'moon_source':MOON.as_posix(),'koreader_layout_source':KOREADER.as_posix()if KOREADER.exists()else None,'cases':results,
     'limitations':'Real Moon widgets with device/font/canvas stubs; no on-device timing or waveform measurements.'}

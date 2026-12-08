@@ -129,13 +129,21 @@ end
 
 function Screen:onCloseWidget()
     if current==self then current=nil end
-    return Modal.onCloseWidget(self)
+    local on_exit=self.on_exit
+    self.on_exit=nil
+    local result=Modal.onCloseWidget(self)
+    if on_exit then
+        UI:nextTick(function()
+            if not require("ui.exit_windows").exiting then on_exit()end
+        end)
+    end
+    return result
 end
 
 local M={}
-function M.open()
+function M.open(on_exit)
     if current then return current end
-    current=Screen:new{}
+    current=Screen:new{on_exit=on_exit}
     current:show()
     return current
 end

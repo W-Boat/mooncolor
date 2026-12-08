@@ -2,6 +2,7 @@ local Engine=require("moonflow_engine")
 local _=require("moonflow_home.l10n")
 local function entries(desktop)
     Engine.install()
+    require("moonflow_home.life_kogames").attach()
     local function row(opts)return require("ui.themes.widgets.row").widget(opts)end
     local function toggle(key,title,subtitle)
         return function(width)return row{width=width,title=title,subtitle=subtitle,

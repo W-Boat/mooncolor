@@ -6,6 +6,7 @@ function Moonflow:init()
         local Engine=require("moonflow_engine")
         local first=not Engine.installed
         if not Engine.install()then return end
+        require("moonflow_home.life_kogames").attach()
         local owner=self.ui and(self.ui.book or self.ui.moon)
         if first then Engine.refresh(owner and owner.desktop)end
     end)
