@@ -1,25 +1,17 @@
 # moonflow
 
-月读的可选扩展，提供像素读书伴侣、底栏、阅读热力图、键盘皮肤和彩屏状态栏。当前版本 **3.6.15**。
+月读的可选扩展，提供像素读书伴侣、底栏、阅读热力图和彩屏状态栏。当前版本 **1.0.0**。
 
 ## 安装
 
-在 [GitHub Releases](https://github.com/W-Boat/moonflow/releases/tag/v3.6.15) 选择安装包。
+从 [Moonflow v1.0.0](https://github.com/W-Boat/moonflow/releases/tag/v1.0.0) 下载单插件包，将其中的 `moonflow.koplugin` 放进 KOReader 的 `plugins/`。升级时先退出 KOReader，再替换整个插件目录。由于版本号从 3.x 重置为 1.0.0，从旧版升级请手动安装一次，月读的常规版本比较会将 1.0.0 判为更低版本。
 
-- **联合安装包** `moonflow-liferestart-3.6.15-install.zip` 包含 Moonflow 和《人生重开》。首次安装游戏或遇到「没有可用的引擎实现」时，使用这个包，同时安装或替换 `moonflow.koplugin` 和 `liferestart.koplugin`。
-- **单插件更新包** `moonflow.koplugin-3.6.15.zip` 用于只安装或更新 Moonflow。
+- **MoonKeys** 独立安装，在月读桌面设置或 KOReader 工具菜单选择皮肤。首次运行会迁移已有皮肤选项，导入素材仍使用原目录。
+- **人生重开** 独立安装，保留月读首页、桌面快捷面板、月读设置、KO Games 和 KOReader 的启动入口。
 
-退出 KOReader，将所需的插件目录放进 KOReader 的 `plugins/`，再重启。
+进入 **月读 → 设置 → 桌面 → Moonflow** 配置。伴侣和热力图可从首页编辑器添加。快捷面板伴侣可独立开启。
 
-安装并启用《人生重开》后，从 **月读 → 设置 → 桌面 → Moonflow → 游戏** 启动。也可在月读首页添加「人生重开」组件，或在桌面快捷面板添加同名动作。已启用 KO Games 时，游戏也会出现在其大厅。
-
-进入 **月读 → 设置 → 桌面 → moonflow** 配置。伴侣和热力图在 **首页编辑 → 添加组件** 中启用。快捷面板伴侣也可独立开启。
-
-「彩屏状态栏」可分别设置桌面顶栏的背景与文字、图标颜色，支持预设和 HEX 色值。对比度不足时自动采用清晰的黑字或白字，灰阶设备使用月读原状态栏。
-
-在 **moonflow → 输入法外观** 选择「雪线蓝（装饰）」「雪线蓝（纯色）」「纸白」「松绿」「暖砂」或「雾紫」，可用「试用键盘」体验。皮肤使用无描边的浅色键帽和色块功能键，启用时跳过逐键闪烁。未设置皮肤时使用原生键盘，已选择的皮肤会保留。切换后重新打开输入框即可生效。
-
-有 kbskin 原包的读者可运行 `python tests/prepare_kbskin.py kbskin.koplugin.zip keyboard-skins.zip`，将结果解压到 KOReader 的 `.moon/moonflow/`。重新打开「输入法外观」即可选择导入主题和配置底纹、装饰栏、贴纸。素材署名为小红书 @番茄大王。若同时安装了独立 kbskin，请关闭其换肤开关后使用 Moonflow 导入主题。
+彩屏状态栏支持背景与文字、图标颜色，提供预设、HEX 色值与对比度保护。
 
 ## 阅读副驾驶
 

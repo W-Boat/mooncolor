@@ -40,7 +40,6 @@ function Engine.install()
         require("moonflow_nav").install(Engine,assign)
         require("moonflow_home.statusbar").install(Engine,assign)
         require("moonflow_home.panel").attach(require("moonflow_home.options").get("critter_panel"))
-        require("moonflow_home.keyboard_skin").install()
     end)
     if not ok then
         for i=#undo,1,-1 do local item=undo[i];item.object[item.key]=item.old end

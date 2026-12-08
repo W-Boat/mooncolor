@@ -108,9 +108,8 @@ lua.execute((ROOT/'tests/navigation.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/home.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/companion.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/reading_ai.lua').read_text(encoding='utf-8'))
-lua.execute((ROOT/'tests/keyboard_skin.lua').read_text(encoding='utf-8'))
+lua.execute('assert(not package.loaded["moonkeys.skin"] and not package.loaded["lr.integration"])')
 lua.execute((ROOT/'tests/statusbar.lua').read_text(encoding='utf-8'))
-lua.execute('local rows=require("moonflow_home.keyboard_skin").rows(); for _,row in ipairs(rows) do assert(row(600)) end')
 results=[dict(x.items())for x in lua.globals().results.values()]
 assert lua.eval('Engine.VERSION') == lua.eval('dofile(PLUGIN_ROOT.."/_meta.lua").version')
 report={'version':lua.eval('Engine.VERSION'),'passed':len(results),'moon_source':MOON.as_posix(),'koreader_layout_source':KOREADER.as_posix()if KOREADER.exists()else None,'cases':results,

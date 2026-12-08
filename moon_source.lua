@@ -46,25 +46,12 @@ local function entries(desktop)
                     callback=function()
                         require("moonflow_home.heatmap").settings(function()Engine.refresh(desktop)end)
                     end}end,
-            }},{title=_("输入法外观"),rows=require("moonflow_home.keyboard_skin").rows()},
+            }},
             {title=_("版本与维护"),rows={
                 function(width)return row{width=width,title=_("当前版本"),status=Engine.VERSION,chevron=false}end,
                 function(width)return row{width=width,title=_("检查更新"),icon="system_update",
                     callback=function()require("moonflow_home.market").open(desktop)end}end,
             }}}
-            local game=require("moonflow_home.liferestart")
-            if game.available() then
-                table.insert(sections,#sections,{title=_("游戏"),rows={
-                    function(width)return row{width=width,title=_("人生重开"),icon="sports_esports",
-                        callback=function()game.open()end}end,
-                }})
-            end
-            if not game.available() then
-                sections[#sections].rows[#sections[#sections].rows+1]=function(width)
-                    return row{width=width,title=_("人生重开"),chevron=false,
-                        subtitle=_("安装联合包中的 liferestart.koplugin 后重启 KOReader")}
-                end
-            end
             return sections
         end}}}
 end
