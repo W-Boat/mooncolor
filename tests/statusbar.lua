@@ -81,3 +81,27 @@ check("monochrome-statusbar-uses-rounded-gray-background",function()
     assert(painted)
     package.loaded[name]=previous
 end)
+check("square statusbar does not pass a numeric setter to Blitbuffer",function()
+    local name="desktop.topbar"
+    local previous=package.loaded[name]
+    local colorScreen,colorEnabled=Device.hasColorScreen,Device.screen.isColorEnabled
+    Device.hasColorScreen=function()return true end
+    Device.screen.isColorEnabled=function()return true end
+    local bar={metric=function()end,row=function()return {paintTo=function()end}end}
+    function bar:build()return self.row(100,20,{}, {})end
+    package.loaded[name]=bar
+    local config={status_text="",status_background="DFEBF4",status_radius=0}
+    require("moonflow_home.statusbar").install({config=function()return config end},
+        function(object,key,v)object[key]=v end)
+    local draws=0
+    local bb={paintRectRGB32=function(_,x,y,w,h,color,setter)
+        assert(w==100 and h==20 and setter==nil)
+        draws=draws+1
+    end}
+    bar:build():paintTo(bb,0,0)
+    config.status_radius=9
+    bar:build():paintTo(bb,0,0) -- rounded drawing unavailable, rectangular fallback
+    assert(draws==2)
+    package.loaded[name]=previous
+    Device.hasColorScreen,Device.screen.isColorEnabled=colorScreen,colorEnabled
+end)

@@ -1,17 +1,23 @@
 local M={}
-local VERSION="-v1"
+local VERSION="-v2"
 local MAX_CHAPTER=768*1024
 local DIR="moonflow-reading-style"
-local formats={
-    {marker="【系统提示】",kind="notice"},
-    {marker="〖系统提示〗",kind="notice"},
-    {marker="[系统提示]",kind="notice"},
-    {marker="【任务】",kind="notice"},
-    {marker="【作者有话说】",kind="note"},
-    {marker="【弹幕】",kind="note"},
-    {marker="【论坛】",kind="note"},
-    {marker="【聊天】",kind="dialogue"},
+local presets={
+    {id="marked",title="网文卡片",summary="系统、任务、聊天和作者附言",sample="【系统提示】获得一枚铜钥匙。\n【聊天】阿青：我在楼下。"},
+    {id="quotes",title="对白与卡片",summary="独立引号对白及显式网文标记",sample="“雨停了，我们走吧。”\n【任务】寻找北门。"},
+    {id="dialogue",title="对白与聊天",summary="聊天标记或独立引号对白",sample="【聊天】阿青：我在楼下。\n「你听见了吗？」"},
+    {id="system",title="系统与任务",summary="系统通知、属性与任务提示",sample="〖叮！获得铜钥匙〗\n【属性面板】体力：12"},
+    {id="notes",title="附言与弹幕",summary="作者附言、论坛楼层和弹幕",sample="【作者有话说】明天见。\n【论坛】三楼：我也注意到了。"},
 }
+local formats={
+    {"【系统提示】","notice"},{"〖系统提示〗","notice"},{"[系统提示]","notice"},
+    {"【系统】","notice"},{"〖叮","notice"},{"【任务】","notice"},{"【属性面板】","notice"},
+    {"【作者有话说】","note"},{"【弹幕】","note"},{"〖弹幕〗","note"},{"【论坛】","note"},
+    {"【聊天】","dialogue"},{"【群聊】","dialogue"},
+}
+local function known(mode)
+    for _,preset in ipairs(presets)do if preset.id==mode then return preset end end
+end
 local css={
     notice="border-left: 0.2em solid #525252; background-color: #eee; color: #171717; padding: 0.35em 0.5em; text-indent: 0;",
     note="border-top: 1px solid #777; color: #202020; background-color: #f5f5f5; padding: 0.3em 0.45em; text-indent: 0;",
@@ -53,9 +59,17 @@ function M.classify(line,mode)
     local value=line:match("^%s*(.-)%s*$")
     value=value:gsub("^　","")
     for _,format in ipairs(formats)do
-        if value:sub(1,#format.marker)==format.marker then return format.kind end
+        if value:sub(1,#format[1])==format[1]then
+            local kind=format[2]
+            if mode=="marked" or mode=="quotes" or (mode=="system"and kind=="notice")
+                    or (mode=="notes"and kind=="note") or (mode=="dialogue"and kind=="dialogue")then
+                return kind
+            end
+            return
+        end
     end
-    if mode=="quotes"and ((value:match("^“.+”$")) or value:match("^「.+」$") or value:match("^『.+』$"))then
+    if (mode=="quotes"or mode=="dialogue") and
+            (value:match("^“.+”$") or value:match("^「.+」$") or value:match("^『.+』$"))then
         return "quote"
     end
 end
@@ -89,13 +103,17 @@ function M.transform(html,mode)
             chunks[#chunks+1]=html:sub(pos,raw_end)
             pos=raw_end+1
         else
-            local start,last,open,line,close=html:find("^(<[pP]%s*>)([^<>]+)(</[pP]%s*>)",lt)
+            local start,last,open,line,close=html:find("^(<[pP]%f[%s>][^<>]*>)([^<>]+)(</[pP]%s*>)",lt)
+            if open then
+                local attrs=open:gsub('"[^"]*"',""):gsub("'[^']*'","")
+                if open:lower():match("%sstyle%s*=") or attrs:find([=[["']]=])then start=nil end
+            end
             if start==lt then
                 local kind=M.classify(line,mode)
                 chunks[#chunks+1]=html:sub(pos,lt-1)
                 if kind then
                     count=count+1
-                    chunks[#chunks+1]='<p style="'..css[kind]..'">'..line..close
+                    chunks[#chunks+1]=open:sub(1,-2)..' style="'..css[kind]..'">'..line..close
                 else
                     chunks[#chunks+1]=open..line..close
                 end
@@ -129,7 +147,7 @@ local function copyPath(origin,mode)
 end
 local empty_cache={}
 function M.generate(origin,mode)
-    if mode~="marked"and mode~="quotes"then return end
+    if not known(mode)then return end
     local target=copyPath(origin,mode)
     if not target then return end
     local lfs=require("libs/libkoreader-lfs")
@@ -182,15 +200,29 @@ function M.attach(assign)
         return ok and styled or result
     end)
     Ext.add("note.chapter_variants",function(_,origin)
-        return {copyPath(origin,"marked"),copyPath(origin,"quotes")}
+        local paths={}
+        for _,preset in ipairs(presets)do
+            local path=copyPath(origin,preset.id)
+            if path then paths[#paths+1]=path end
+        end
+        local base,chapter=origin:match("^(.*)/(%d+)%.html$")
+        if base then
+            for _,mode in ipairs{"marked","quotes"}do
+                paths[#paths+1]=base.."/"..chapter.."."..DIR.."-v1-"..mode..".html"
+            end
+        end
+        return paths
     end)
+    if Ext.POINTS["note.derived_dirs"]then
+        for _,preset in ipairs(presets)do Ext.add("note.derived_dirs",DIR.."-"..preset.id)end
+    end
     M.chapter_available=true
 end
 local function escape(value)
     return (value:gsub("&","&amp;"):gsub("<","&lt;"):gsub(">","&gt;"))
 end
-function M.preview(ui,mode)
-    local text=require("reader.context").visibleText(ui)
+function M.preview(ui,mode,sample)
+    local text=sample or require("reader.context").visibleText(ui)
     if not text or text==""then toast("当前页没有可用正文");return end
     local parts={}
     local matched=false
@@ -274,22 +306,137 @@ local function apply(ui,snapshot,mode)
     ds:flush()
     ui:switchDocument(target)
 end
-function M.open(ui)
-    if not ui or not ui.document then return end
+local function sourceEpub(ui)
+    if not ui.rolling or not ui.document or not ui.switchDocument then return end
+    local path=ui.document.file
+    if type(path)~="string" or not path:lower():match("%.epub$")then return end
+    local ok,Derived=pcall(require,"reader.session.derived_note")
+    if not ok or not Derived.originOf or not Derived.remember then return end
+    local origin=Derived.originOf(path)
+    if origin and not path:find("/"..DIR.."-",1,true)then return end
+    return origin or path,Derived
+end
+local function switchEpub(ui,origin,target,Derived)
+    local ds=require("docsettings"):open(target)
+    local Prefs=require("reader.prefs")
+    local prefs=Prefs.capture(ui)
+    if prefs then Prefs.write(ds,prefs)end
+    local xp=ui.document.getXPointer and ui.document:getXPointer()
+    if xp then ds:saveSetting("last_xpointer",xp)else ds:delSetting("last_xpointer")end
+    ds:saveSetting("last_percent",ui.rolling:getLastPercent())
+    ds:flush()
+    Derived.remember(ui,origin,target~=origin and target or nil)
+    ui:switchDocument(target)
+end
+local function applyEpub(ui,snapshot,mode)
+    if current()~=snapshot or not ui.document then return end
+    local origin,Derived=sourceEpub(ui)
+    if not origin then return end
+    local file=ui.document.file
+    if not mode then
+        if origin~=file then switchEpub(ui,origin,origin,Derived)end
+        return
+    end
+    local Paths=require("utils.paths")
+    local identity=snapshot.identity
+    if not Paths.bookWorkDir or not Paths.ensureDir then toast("此月读版本仅支持预览");return end
+    local dir=Paths.bookWorkDir(identity.stable_id,identity.source_id).."/"..DIR.."-"..mode
+    if not Paths.ensureDir(dir)then toast("无法创建样式缓存");return end
+    local ok,Worker=pcall(require,"workers.ui.task_dialog")
+    if not ok or not Worker.start then toast("此月读版本仅支持预览");return end
+    local Edition=require("moonflow_home.style_epub")
+    local function open(target)
+        if current()==snapshot and ui.document and ui.document.file==file and target~=file then
+            switchEpub(ui,origin,target,Derived)
+        end
+    end
+    local target,signature,no_matches=Edition.cached(origin,dir,VERSION)
+    if target then open(target);return end
+    if no_matches then toast("本书没有符合该预设的段落");return end
+    if not signature then toast("无法读取原书");return end
+    Worker.start{
+        key="moonflow-style:"..identityKey(identity)..":"..mode,kind="convert",
+        title="生成正文样式",restartable=true,
+        run=function(report,done)
+            report("正在处理书籍排版…")
+            return require("workers.job").run(function()
+                return Edition.build(origin,dir,signature,function(html)return M.transform(html,mode)end)
+            end,{name="moonflow.epub_style",kind="heavy",
+                on_done=function(result)done(result or {err="未生成样式版"})end,
+                on_failed=function(err)done({err=tostring(err)})end,
+            })
+        end,
+        on_done=function(result)
+            if not result or not result.file then
+                toast(result and result.err or "样式生成失败")
+                return
+            end
+            if current()~=snapshot or not ui.document or ui.document.file~=file then
+                toast("样式版已缓存，下次可直接打开")
+                return
+            end
+            open(result.file)
+        end,
+    }
+end
+function M.open(ui,desktop)
+    if not ui then
+        local Reader=package.loaded["apps/reader/readerui"]
+        ui=Reader and Reader.instance
+    end
     local snapshot=current()
-    local identity=snapshot and snapshot.identity
+    local identity=ui and ui.document and snapshot and snapshot.identity
     local chapter=M.chapter_available and identity and identity.source and identity.source.type=="chapter"
         and ui.rolling and ui.rolling.getLastPercent and ui.switchDocument
-    local items={{text="预览当前页",callback=function()M.preview(ui,get(identity)or "quotes")end}}
-    if chapter then
-        local mode=get(identity)
-        local function row(label,value)
-            return {text=label,checked=mode==value,callback=function()apply(ui,snapshot,value)end}
-        end
-        items[#items+1]=row("原文",nil)
-        items[#items+1]=row("卡片 · 显式标记", "marked")
-        items[#items+1]=row("卡片与引号对白", "quotes")
+    local epub=identity and not chapter and sourceEpub(ui)
+    if epub then
+        local ok,worker=pcall(require,"workers.ui.task_dialog")
+        epub=ok and worker.start and epub or nil
     end
-    require("ui.themes.widgets.list"):new{title="正文样式",centered=true,items=items}:show()
+    local active=chapter and get(identity) or epub and ui.document.file:match("/"..DIR:gsub("-","%%-").."%-(%a+)/book[^/]*%.epub$")
+    local Row=require("ui.themes.widgets.row")
+    local Overlay=require("desktop.pages.setting.overlay")
+    desktop=desktop or require("desktop.pages.setting").host(nil)
+    local function choose(mode)
+        if chapter then apply(ui,snapshot,mode)
+        elseif epub then applyEpub(ui,snapshot,mode)end
+    end
+    local function presetPage(preset)
+        Overlay.push(desktop,{title=preset.title,sections=function()
+            local rows={function(width)
+                return Row.widget{width=width,title="预览示例",subtitle=preset.summary,icon="preview",
+                    callback=function()M.preview(nil,preset.id,preset.sample)end}
+            end}
+            if ui and ui.document then rows[#rows+1]=function(width)
+                return Row.widget{width=width,title="预览当前页",icon="article",
+                    callback=function()M.preview(ui,preset.id)end}
+            end end
+            if chapter or epub then rows[#rows+1]=function(width)
+                return Row.widget{width=width,title="套用于本书",icon="check",
+                    callback=function()
+                        Overlay.closeAll(desktop)
+                        choose(preset.id)
+                    end}
+            end end
+            return {{rows=rows}}
+        end})
+    end
+    Overlay.push(desktop,{title="正文样式",sections=function()
+        local rows={}
+        for _,preset in ipairs(presets)do rows[#rows+1]=function(width)
+            return Row.widget{width=width,title=preset.title,subtitle=preset.summary,kind="nav",
+                status=active==preset.id and "已启用"or nil,status_on=active==preset.id,
+                callback=function()presetPage(preset)end}
+        end end
+        local restore={}
+        if chapter or epub then restore[1]=function(width)
+            return Row.widget{width=width,title="恢复原文",icon="undo",enabled=active~=nil,
+                callback=function()Overlay.closeAll(desktop);choose(nil)end}
+        end else restore[1]=function(width)
+            return Row.note and Row.note(width,"打开按章书或 EPUB 后可套用。其他格式可预览当前页。")
+                or Row.widget{width=width,title="打开书后预览正文样式",chevron=false}
+        end end
+        return {{title="本书",rows=restore},{title="预设",rows=rows}}
+    end})
 end
 return M

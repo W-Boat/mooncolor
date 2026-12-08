@@ -2,6 +2,11 @@
 -- Keep moonflow's messages out of Moon's shared gettext catalog.
 local GetText=require("gettext")
 local en={
+    ["开始输入"]="Start typing",
+    ["月读输入法外观"]="Moon keyboard appearance",
+    ["候选栏和键帽样式，重新打开键盘生效"]="Candidate bar and keycaps. Reopen the keyboard to apply.",
+    ["纯白平面"]="Flat white",
+    ["跟随月读主题"]="Follow Moon theme",
     ["输入法外观"]="Keyboard appearance",
     ["原生键盘"]="Default keyboard",
     ["钢蓝"]="Steel Blue",

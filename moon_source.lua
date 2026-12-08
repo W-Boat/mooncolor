@@ -65,8 +65,8 @@ local function entries(desktop)
                 function(width)return require("moonflow_home.bookends").row(width,desktop)end,
                 function(width)
                     local O=require("moonflow_home.options")
-                    return require("moonflow_home.choice").row{width=width,title=_("月读输入法候选栏"),
-                        icon="keyboard",subtitle=_("仅在启用月读输入法时生效"),
+                    return require("moonflow_home.choice").row{width=width,title=_("月读输入法外观"),
+                        icon="keyboard",subtitle=_("候选栏和键帽样式，重新打开键盘生效"),
                         current=O.get("ime_clean_style"),
                         items={{value="native",text=_("月读原样式")},{value="white",text=_("纯白平面")},
                             {value="theme",text=_("跟随月读主题")}},
@@ -77,8 +77,9 @@ local function entries(desktop)
                             end
                         end}
                 end,
-                function(width)return row{width=width,title=_("正文样式"),icon="format_quote",chevron=false,
-                    subtitle=_("从阅读快捷面板预览。按章书可为单本书设置样式。")}end,
+                function(width)return row{width=width,title=_("正文样式"),icon="format_quote",kind="nav",
+                    subtitle=_("管理预设、查看示例与恢复原文"),
+                    callback=function()require("moonflow_home.reading_style").open(nil,desktop)end}end,
             }},
             {title=_("版本与维护"),rows={
                 function(width)return row{width=width,title=_("当前版本"),status=Engine.VERSION,chevron=false}end,

@@ -94,8 +94,13 @@ function M.install(engine,assign)
             local method=radius>0 and (rgb and "paintRoundedRectRGB32"or "paintRoundedRect")
                 or (rgb and "paintRectRGB32"or "paintRect")
             function widget:paintTo(bb,x,y)
-                local draw=bb[method] or (rgb and bb.paintRectRGB32 or bb.paintRect)
-                draw(bb,x,y,w,h,color,radius)
+                local draw=radius>0 and bb[method]
+                if draw then
+                    draw(bb,x,y,w,h,color,radius)
+                else
+                    local rect=rgb and bb.paintRectRGB32 or bb.paintRect
+                    rect(bb,x,y,w,h,color)
+                end
                 return paint(self,bb,x,y)
             end
         end

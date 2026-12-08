@@ -132,3 +132,119 @@ check("IME appearance is confined to Moon candidate strip and keeps original cel
     O.set("ime_clean_style","native")
     package.loaded[name]=previous
 end)
+check("native preset manager opens from desktop with five usable preset previews",function()
+    local overlayName="desktop.pages.setting.overlay"
+    local oldOverlay=package.loaded[overlayName]
+    local Row=require("ui.themes.widgets.row")
+    local oldWidget=Row.widget
+    local page,preview
+    local oldPreview=Style.preview
+    Row.widget=function(opts)return opts end
+    package.loaded[overlayName]={push=function(_,spec)page=spec end}
+    Style.preview=function(_,mode,sample)preview=mode;assert(Style.classify(sample:match("[^\n]+"),mode))end
+    Style.open(nil,{})
+    local sections=page.sections()
+    assert(page.title=="正文样式"and #sections[2].rows==5)
+    for _,row in ipairs(sections[2].rows)do
+        row(600).callback()
+        page.sections()[1].rows[1](600).callback()
+        assert(preview)
+    end
+    Style.preview,Row.widget=oldPreview,oldWidget
+    package.loaded[overlayName]=oldOverlay
+end)
+check("EPUB edition preserves resources, stores mimetype first, and writes only a derived file",function()
+    local zip,fs,json=package.loaded["ffi/archiver"],package.loaded["utils.fs"],package.loaded.json
+    local folder=TEST_SETTINGS.."/epub"
+    host_mkdir(folder)
+    local entries={{path="mimetype",mode="file",size=20},{path="OPS/story.xhtml",mode="file",size=60},
+        {path="OPS/cover.png",mode="file",size=3}}
+    local output,closed={},0
+    package.loaded["ffi/archiver"]={
+        Reader={new=function()return {
+            open=function(_,path)assert(path=="original.epub");return true end,
+            iterate=function()local i=0;return function()i=i+1;return entries[i]end end,
+            extractToMemory=function(_,name)
+                return name=="OPS/cover.png"and "PNG"or '<html><body><p class="story">【系统提示】钥匙</p></body></html>'
+            end,close=function()closed=closed+1 end,
+        }end},
+        Writer={new=function()return {
+            open=function(_,path,kind)
+                assert(kind=="epub"and path==folder.."/book.epub.part")
+                local f=assert(io.open(path,"wb"));f:write("archive");f:close();return true
+            end,
+            setZipCompression=function(_,value)output[#output+1]=value end,
+            addFileFromMemory=function(_,key,value)output[#output+1]={key,value};return true end,
+            close=function()closed=closed+1 end,
+        }end},
+    }
+    local meta
+    package.loaded.json={encode=function(value)meta=value;return "meta"end}
+    package.loaded["utils.fs"]={write=function(path)assert(path==folder.."/meta.json");return true end}
+    local result=require("moonflow_home.style_epub").build("original.epub",folder,"signature",function(html)
+        return Style.transform(html,"system")
+    end)
+    assert(result.file==folder.."/book.epub"and result.count==1 and closed==2)
+    assert(output[1]=="store"and output[2][1]=="mimetype"and output[3]=="deflate")
+    assert(output[4][2]:find('class="story" style=',1,true)and output[5][2]=="PNG")
+    assert(meta.origin=="original.epub"and meta.signature=="signature")
+    package.loaded["ffi/archiver"],package.loaded["utils.fs"],package.loaded.json=zip,fs,json
+end)
+check("Moon IME themes style actual letter keys without touching native keyboard layouts", function()
+    local stripModule, keyboardModule = "features.ime.strip", "ui/widget/virtualkeyboard"
+    local oldStrip, oldKeyboard = package.loaded[stripModule], package.loaded[keyboardModule]
+    local oldColor, oldColorEnabled = Device.hasColorScreen, Device.screen.isColorEnabled
+    local oldTheme, oldFace = Theme.current, Theme.face
+    local oldLightGray = BB.COLOR_LIGHT_GRAY
+    BB.COLOR_LIGHT_GRAY = 204
+    local O = require("moonflow_home.options")
+    local oldStyle = O.get("ime_clean_style")
+    local Strip, Keyboard = {}, {}
+    local originalFace, themedFace = {orig_size=18}, {orig_size=18}
+    function Strip:new(opts) return setmetatable(opts, {__index=self}) end
+    function Strip:paintTo() end
+    function Keyboard:initLayer(moon)
+        local letter={text="a",face=originalFace,free=function(self)self.remeasured=true end}
+        local icon={text="",face=originalFace,free=function()error("reshaped symbol font")end}
+        self.letter,self.iconLabel=letter,icon
+        self.key={keyboard=self,key="a",width=25,height=36,{background=255,{letter}}}
+        self.shift={keyboard=self,key="shift",width=28,height=36,{background=BB.COLOR_LIGHT_GRAY,{icon}}}
+        self.strip=moon and Strip:new{face=originalFace,dimen={w=250,h=30},gap=1,cells={}} or {}
+        local panel={background=255,{{self.strip}}}
+        self[1]={panel}
+        self.layout={{self.strip},{self.key,self.shift}}
+    end
+    package.loaded[stripModule], package.loaded[keyboardModule] = Strip, Keyboard
+    require("moonflow_home.ime_style").install(function(object,key,value)object[key]=value end)
+    Theme.face=function()return themedFace end
+    Device.hasColorScreen=function()return true end
+    Device.screen.isColorEnabled=function()return true end
+    Theme.current=function()
+        local native=oldTheme()
+        return setmetatable({color={page=255,ink=0,muted=95,accent=0x304F87},
+            button={primary={ink=255}}},{__index=native})
+    end
+    O.set("ime_clean_style","theme")
+    local kb=setmetatable({}, {__index=Keyboard})
+    kb:initLayer(true)
+    assert(kb.letter.face==themedFace and kb.letter.remeasured)
+    assert(kb.iconLabel.face==originalFace)
+    assert(kb.key[1].background>255 and kb.shift[1].background==0x304F87)
+    assert(kb[1][1].background>255 and kb.key[1].radius>0)
+    local bb=Kit.canvas()
+    kb.strip:paintTo(bb,0,0)
+    assert(kb.strip.moonflow_hint and bb.ops[1].rgb)
+    Device.screen.isColorEnabled=function()return false end
+    kb:initLayer(true)
+    assert(BB.isColor8(kb.key[1].background) and BB.isColor8(kb[1][1].background))
+    kb:initLayer(false)
+    assert(kb.key[1].background==255 and kb.letter.face==originalFace)
+    O.set("ime_clean_style","native")
+    kb:initLayer(true)
+    assert(kb.strip.paintTo==Strip.paintTo and kb.letter.face==originalFace)
+    O.set("ime_clean_style",oldStyle)
+    Device.hasColorScreen,Device.screen.isColorEnabled=oldColor,oldColorEnabled
+    Theme.current,Theme.face=oldTheme,oldFace
+    BB.COLOR_LIGHT_GRAY=oldLightGray
+    package.loaded[stripModule],package.loaded[keyboardModule]=oldStrip,oldKeyboard
+end)

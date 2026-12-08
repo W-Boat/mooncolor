@@ -133,7 +133,7 @@ function M.actions()
             require("moonflow_home.bookends").open(ctx.ui)
         end},
         {id="reading_style",title=_("正文样式"),icon="format_quote",scope="reader",run=function(ctx)
-            require("moonflow_home.reading_style").open(ctx.ui)
+            require("moonflow_home.reading_style").open(ctx and ctx.ui)
         end},
         {id="role_chat",title=_("与书中角色对话"),icon="chat",scope="reader",
             available=function()return require("moonflow_home.options").get("role_chat")end,
