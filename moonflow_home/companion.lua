@@ -20,7 +20,7 @@ function M.notify()
 end
 function M.reply(reply,owner)
     M.ai_exchange=nil
-    M.shown={phrase=reply,at=os.time(),sticky=true,reply=true}
+    M.shown={phrase=reply,at=os.time(),sticky=true}
     if owner and owner.bubble and owner.slot then
         owner.phrase=reply
         owner.bubble:setSpeech(reply.text,reply.sub)
@@ -28,14 +28,17 @@ function M.reply(reply,owner)
         for c in pairs(M.live)do if c~=owner then c.pending=true end end
     else M.notify()end
 end
-function M.retireReply(owner,phrase)
+function M.clearSpeech(owner,phrase)
     local shown=M.shown
-    if not shown or not shown.reply or M.ai_exchange or shown.phrase~=phrase or owner.phrase~=phrase then return end
-    M.shown=nil
-    local idle={text=require("moonflow_home.l10n")("我在这里，陪你读下一页。"),mood="neutral"}
+    if owner.phrase~=phrase or phrase and phrase.idle then return end
+    local idle={mood="neutral",idle=true}
+    if not shown or shown.phrase==phrase then
+        M.shown={phrase=idle,at=os.time()}
+        M.ai_exchange=nil
+        for c in pairs(M.live)do if c~=owner then c.pending=true end end
+    end
     owner.phrase=idle
-    if owner.bubble then owner.bubble:setSpeech(idle.text)end
-    for c in pairs(M.live)do if c~=owner then c.pending=true end end
+    if owner.bubble then owner.bubble:setSpeech(nil)end
 end
 function M.prepare(facts,device)
     return Store.transaction(function()
@@ -73,6 +76,7 @@ function M.phrase(facts,force)
     return Store.transaction(function()
         local opts,signature=phraseOptions()
         local now=os.time();local last=M.shown
+        if not force and last and last.phrase and last.phrase.idle then return last.phrase end
         local holding=last and last.sticky and now-last.at<1200
         if not force and not holding and Settings.reactionsOn()then
             local reaction=Reactions.peek()

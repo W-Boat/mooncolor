@@ -45,6 +45,7 @@ function M.attach(load)
             end
         end
         local parent=self.show_parent
+        c.panel_host=parent
         if parent then
             ctx.closePanel=function()
                 local menu=parent.closeMenu and parent or parent[1]
@@ -57,7 +58,7 @@ function M.attach(load)
         local free=slot.free
         function slot:free(...)
             if not c.active then return end
-            c.active=false;c:onDestroy()
+            c:destroy()
             if free then return free(self,...)end
         end
         function slot:onCloseWidget()self:free()end

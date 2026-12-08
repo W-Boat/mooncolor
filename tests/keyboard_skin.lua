@@ -59,6 +59,13 @@ check("skin-is-opt-in-and-keeps-keyboard-actions-and-candidate-strip",function()
             end
         end
     end
+    local reader_settings=G_reader_settings
+    G_reader_settings={isTrue=function(_,key)return key=="kbskin_enabled"end}
+    VK._kbskin_hooked=true
+    saved.keyboard_skin_v2="steel_blue"
+    VK:addKeys();assert(VK.key[1].background==255 and VK[1][1].background==200 and VK.key.flash_keyboard)
+    VK._kbskin_hooked=nil
+    G_reader_settings=reader_settings
     saved.keyboard_skin_v2="native"
     VK:addKeys();assert(VK.key[1].background==255 and VK[1][1].background==200 and VK.key.flash_keyboard)
     saved.keyboard_skin=nil;saved.keyboard_skin_v2=nil;Skin.installed=nil

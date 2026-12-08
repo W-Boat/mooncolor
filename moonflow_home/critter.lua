@@ -152,6 +152,13 @@ function M:createWidget()
     return tap
 end
 function M:interact()return Companion.talk(self)end
+function M:dirty()
+    if not self.panel then return Base.dirty(self)end
+    local slot=self.slot
+    if self.active and slot and slot.painted and self.panel_host then
+        require("ui/uimanager"):setDirty(self.panel_host,"ui",slot.painted:copy())
+    end
+end
 function M:showSettings(desktop)
     desktop=desktop or self.ctx and self.ctx.desktop
     return require("moonflow_home.menu").open(desktop,function()

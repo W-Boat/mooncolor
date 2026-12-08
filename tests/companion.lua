@@ -221,7 +221,8 @@ check("cancelled-new-question-does-not-resurface-previous-reply",function()
     local w=assert(open())
     assert(owner.bubble.suppress)
     w:close()
-    assert(not owner.bubble.suppress and not C.shown and visible=="我在这里，陪你读下一页。")
+    assert(not owner.bubble.suppress and owner.phrase.idle and visible==nil)
+    assert(C.phrase({},false)==owner.phrase)
     C.reply({text="旧回复"},owner)
     w=assert(open())
     w:pick(w.lay.rows[1])
@@ -305,10 +306,25 @@ check("optional-real-quickpanel-row-insertion-disabling-and-no-stat-reads",funct
     local Body=require("features.panel.widget.body")
     Panel.attach(true);local once=Body.updateView;Panel.attach(true);assert(once==Body.updateView)
     local before=db_calls.daily;local timers=#Kit.scheduled
-    local body=Body:new{width=600,actions={},sliders={}}
+    local host={}
+    local body=Body:new{width=600,actions={},sliders={},show_parent=host}
     assert(body:getSize().h>0 and body[1][#body[1]].dimen.h>0)
     body:paintTo(Kit.canvas(),0,0)
     assert(before==db_calls.daily and timers==#Kit.scheduled)
+    local slot=body._moonflow_slot
+    local owner=slot[1]._owner
+    local C=require("moonflow_home.companion")
+    local saved_shown,saved_exchange=C.shown,C.ai_exchange
+    for _,reply in ipairs{"第一轮回答","第二轮回答"}do
+        local popup=assert(Window.open{owner=owner,opener="问题",anchor=owner.bubble.anchor,
+            style="pixel",unit=2,faces={message=require("moonflow_home.fonts").face(false)},
+            options={{text="选项",on_pick=function()C.reply({text=reply},owner)end}}})
+        popup:pick(popup.lay.rows[1])
+        local dirty=Kit.dirty[#Kit.dirty]
+        assert(dirty.widget==host and dirty.region.w==slot.painted.w and dirty.region.h==slot.painted.h)
+        assert(owner.phrase.text==reply and body._moonflow_slot==slot)
+    end
+    C.shown,C.ai_exchange=saved_shown,saved_exchange
     O.set("critter_panel",false);body:updateView();assert(body:getSize().h==0)
     body:free()
 end)

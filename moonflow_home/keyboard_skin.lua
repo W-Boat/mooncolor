@@ -64,7 +64,9 @@ function M.install()
     function keyboard:addKeys(...)
         local result=add(self,...)
         local theme=palette[settings()[SETTING]]
-        if theme then
+        local kbskin_active=keyboard._kbskin_hooked and G_reader_settings
+            and G_reader_settings:isTrue("kbskin_enabled")
+        if theme and not kbskin_active then
             local styled,err=pcall(apply,self,theme)
             if not styled then require("logger").warn("moonflow keyboard skin",err)end
         end
