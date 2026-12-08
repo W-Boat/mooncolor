@@ -58,6 +58,11 @@ local function entries(desktop)
                 end,
             }},
             {title=_("阅读扩展"),rows={
+                toggle("selection_compact",_("精简选中菜单"),_("低频操作移到「更多」"),"more_horiz"),
+                function(width)return row{width=width,title=_("全屏书籍加载页"),icon="hourglass_top",
+                    toggle=Engine.config().loading_screen,callback=function()
+                        Engine.set("loading_screen",not Engine.config().loading_screen,desktop)
+                    end}end,
                 function(width)
                     local O=require("moonflow_home.options")
                     return row{width=width,title=_("与书中角色对话"),icon="chat",
@@ -85,6 +90,17 @@ local function entries(desktop)
                             end
                         end}
                 end,
+                function(width)
+                    local O=require("moonflow_home.options")
+                    local enabled=O.get("ime_clean_style")~="native"
+                    return row{width=width,title=_("键盘按键圆角"),icon="rounded_corner",enabled=enabled,
+                        status=enabled and tostring(O.get("ime_key_radius"))or _("使用月读原样式"),
+                        callback=enabled and function()
+                            O.number(_("键盘按键圆角"),"ime_key_radius",0,16,function()
+                                if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
+                            end)
+                        end or nil}
+                end,
                 function(width)return row{width=width,title=_("正文样式"),icon="format_quote",kind="nav",
                     subtitle=_("内置预设、AI 新建与恢复原文"),
                     callback=function()require("moonflow_home.reading_style").open(nil,desktop)end}end,
@@ -110,8 +126,19 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
         home("critter","像素读书伴侣","pets","daily","moonflow_home.critter"),
         home("heatmap","阅读热力图 · SimpleUI","calendar_view_month","stats","moonflow_home.heatmap"),
         home("lyrics","正在播放 · InkLyrics","music_note","daily","moonflow_home.lyrics_widget"),
-    },features={setting={entries=entries},panel="moonflow_home.copilot",hooks={onReaderReady=function()
+    },features={setting={entries=entries},panel="moonflow_home.copilot",hooks={onReaderReady=function(plugin)
         if Engine.attachSidebar then Engine.attachSidebar()end
         if Engine.attachLookup then Engine.attachLookup()end
         require("moonflow_home.panel").attach(false)
+        local ui=plugin and plugin.ui
+        if ui and ui.highlight then
+            local function attach()
+                require("moonflow_home.selection_menu").attach(ui.highlight,function()
+                    return Engine.config().selection_compact
+                end)
+            end
+            -- Moon installs its highlight menu after emitting reader.ready.
+            if ui.registerPostReaderReadyCallback then ui:registerPostReaderReadyCallback(attach)
+            else attach()end
+        end
     end}}}}

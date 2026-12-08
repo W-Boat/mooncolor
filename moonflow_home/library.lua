@@ -2,13 +2,14 @@
 local M={}
 function M.current(ctx)
     if not ctx then return nil end
-    local memo=ctx.shelf_memo or{};ctx.shelf_memo=memo
-    if not memo.key then
-        local Base=require("desktop.pages.home.base")
-        memo.recent,memo.reading,memo.err=Base.readShelf(ctx)
-        memo.key=Base.shelfKey(memo.recent,memo.reading,memo.err)
-    end
-    return memo.recent
+    local memo=ctx.shelf_memo
+    if memo and memo.key then return memo.recent end
+    -- We only display one title; do not populate the native shelf memo with
+    -- an incomplete list or serialize all of its cards just for a phrase.
+    local source=ctx.source or(ctx.desktop and ctx.desktop.source)
+    local Catalog=require("book.catalog")
+    if not source then return nil end
+    return (Catalog.recentShelf(source.id,4))
 end
 function M.next(ctx,skip)
     local source=ctx and(ctx.source or(ctx.desktop and ctx.desktop.source))

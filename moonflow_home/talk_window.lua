@@ -12,7 +12,7 @@ function M.open(opts)
     local function unavailable()
         if owner and owner.bubble and owner.bubble.showPlaceholder then
             owner.bubble:showPlaceholder(_("空间不足，伴侣无法显示"))
-            owner:dirty()
+            owner:dirty(true)
         end
     end
     local t=Theme.current()
@@ -44,11 +44,11 @@ function M.open(opts)
     local function restore()
         if not owner or not opts.opener then return end
         owner.conversation_open=false
-        if owner.bubble then owner.bubble.suppress=false;owner:dirty()end
+        if owner.bubble then owner.bubble.suppress=false;owner:dirty(true)end
     end
     if owner and opts.opener then
         owner.conversation_open=true
-        if owner.bubble then owner.bubble.suppress=true;owner:dirty()end
+        if owner.bubble then owner.bubble.suppress=true;owner:dirty(true)end
     end
     local previous_phrase=owner and owner.phrase
     local on_close=opts.on_close

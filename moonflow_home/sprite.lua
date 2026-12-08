@@ -58,11 +58,20 @@ end
 function M.clear()
     M.cache,M.order,M.bytes={},{},0 -- live widgets retain their own BB references
 end
-function M.file(file,w,h,max_pixel,shadow)
+function M.file(file,w,h,max_pixel,shadow,selected)
     w,h=math.max(1,math.floor(w)),math.max(1,math.floor(h))
-    local stamp=require("libs/libkoreader-lfs").attributes(file,"modification")or 0
+    local stamp=not selected and require("libs/libkoreader-lfs").attributes(file,"modification")or 0
     local key=table.concat({file,stamp,w,h,max_pixel or ""},":")
     local entry=M.cache[key]
+    if entry and M.order[#M.order]~=key then
+        for i,cached_key in ipairs(M.order)do
+            if cached_key==key then
+                table.remove(M.order,i)
+                M.order[#M.order+1]=key
+                break
+            end
+        end
+    end
     if not entry then
         entry={bytes=0}
         local ok=pcall(function()
@@ -108,8 +117,8 @@ function M.file(file,w,h,max_pixel,shadow)
 end
 function M.widget(character,mood,w,h)
     local Assets=require("moonflow_home.vendor.assets")
-    local entry=Assets.get(character)
+    local entry=Assets.selected(character)
     if not entry then return require("ui.themes.widgets.text").line("title","♡")end
-    return M.file(Assets.imagePath(entry,mood),w,h,nil,true)
+    return M.file(Assets.imagePath(entry,mood),w,h,nil,true,true)
 end
 return M

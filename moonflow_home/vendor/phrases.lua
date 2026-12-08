@@ -66,12 +66,7 @@ local DECK_KEY      = "simpleui_critter_deck_"
 local PERIOD_SET = { morning = true, afternoon = true, evening = true, night = true }
 
 -- Day period of an hour (0-23).
-function Phrases.period(hour)
-    if hour >= 5 and hour < 12 then return "morning" end
-    if hour >= 12 and hour < 20 then return "afternoon" end
-    if hour >= 20 then return "evening" end
-    return "night"
-end
+Phrases.period = require("moonflow_home.vendor.datenames").period
 
 local function atLeast(value, n) return value ~= nil and value >= n end
 

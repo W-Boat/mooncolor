@@ -49,12 +49,8 @@ function Nav.install(Engine,assign)
     Engine.attachSidebar=function()
         scope(package.loaded["features.sidebar"],"render","sidebar")
     end
-    local lookupChecked=false
     Engine.attachLookup=function()
-        if lookupChecked then return end
-        lookupChecked=true
-        local ok,lookup=pcall(require,"features.rare.lookup")
-        if ok then scope(lookup,"rebuild","lookup")end
+        scope(package.loaded["features.rare.lookup"],"rebuild","lookup")
     end
     Engine.attachSidebar()
     local function build(opts)
@@ -147,10 +143,28 @@ function Nav.install(Engine,assign)
         if not Engine.installed or not Engine.config().enabled then return height()end
         return barHeight()
     end)
-    assign(Tabbar,"widget",function(opts)
+    local function renderBar(native,opts,plain)
+        if not Engine.installed or not Engine.config().enabled or #opts.tabs==0 then return native(opts)end
+        if context=="navbar"then
+            local tabs=opts.tabs
+            -- Lookup can be loaded and opened before ReaderReady attaches its
+            -- rebuild hook. Both Moon variants use these four IDs in order.
+            if #tabs==4 and tabs[1].id=="dict" and tabs[2].id=="translate" and tabs[3].id=="ai" and tabs[4].id=="baike"then
+                Engine.attachLookup()
+                if Engine.config().sidebar_style=="native"then return native(opts)end
+                context="lookup"
+                local ok,bar=pcall(build,opts)
+                context="navbar"
+                if not ok then error(bar,0)end
+                return bar
+            end
+        end
         local _,style=options()
-        if not Engine.installed or not Engine.config().enabled or style=="native"or #opts.tabs==0 then return widget(opts)end
+        if style=="native"or (plain and not readingBar())then return native(opts)end
         return build(opts)
+    end
+    assign(Tabbar,"widget",function(opts)
+        return renderBar(widget,opts,false)
     end)
     -- Moon uses plain tabs for reading overlays and other nested page controls.
     local plain,plainHeight=Tabbar.plain,Tabbar.plainHeight
@@ -160,9 +174,7 @@ function Nav.install(Engine,assign)
             return plainHeight()
         end)
         assign(Tabbar,"plain",function(opts)
-            local _,style=options()
-            if readingBar()and Engine.installed and Engine.config().enabled and style~="native"and #opts.tabs>0 then return build(opts)end
-            return plain(opts)
+            return renderBar(plain,opts,true)
         end)
     end
     Engine.coverage.navbar=true

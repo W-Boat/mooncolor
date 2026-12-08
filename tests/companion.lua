@@ -170,7 +170,7 @@ check("full-statistics-facts-current-book-and-no-query-in-paint",function()
     Stats.dailyBySource=function(scope,start,finish)
         db_calls.daily=db_calls.daily+1
         if start then return oldDaily(scope,start,finish)end
-        local rows={};for i=0,6 do rows[#rows+1]={ymd=os.date("%Y-%m-%d",os.time{year=now.year,month=now.month,day=now.day-i,hour=12}),seconds=900}end
+        local rows={};for i=6,0,-1 do rows[#rows+1]={ymd=os.date("%Y-%m-%d",os.time{year=now.year,month=now.month,day=now.day-i,hour=12}),seconds=900}end
         return rows
     end
     Stats.periodSummary=function()return {pages=20}end;Stats.finishedCountSince=function()return 3 end
@@ -347,7 +347,7 @@ check("optional-real-quickpanel-row-insertion-disabling-and-no-stat-reads",funct
             options={{text="选项",on_pick=function()C.reply({text=reply},owner)end}}})
         popup:pick(popup.lay.rows[1])
         local dirty=Kit.dirty[#Kit.dirty]
-        assert(dirty.widget==host and dirty.region.w==slot.painted.w and dirty.region.h==slot.painted.h)
+        assert(dirty.widget==host and dirty.region.w==owner.speech_area.w and dirty.region.h==owner.speech_area.h)
         assert(owner.phrase.text==reply and body._moonflow_slot==slot)
     end
     C.shown,C.ai_exchange=saved_shown,saved_exchange
@@ -406,6 +406,76 @@ check("concurrent-home-facts-are-coalesced-without-idle-jobs",function()
     while #queue>0 do table.remove(queue,1)()end
     assert(count==1 and replies==5 and not next(Facts.flights))
     Stats.dailyBySource=daily;UI.nextTick=nextTick
+end)
+check("opening companion skips dialogue, filesystem scan and warm asset lookup",function()
+    local Assets=require("moonflow_home.vendor.assets")
+    local Companion=require("moonflow_home.companion")
+    local C=require("moonflow_home.critter")
+    local lfs=require("libs/libkoreader-lfs")
+    local oldPhrase,oldDir,oldAttr=Companion.phrase,lfs.dir,lfs.attributes
+    local oldShown=Companion.shown
+    Companion.shown=nil
+    Assets.rescan()
+    local calls,before=0,saves
+    Companion.phrase=function()error("dialogue on the first frame")end
+    lfs.dir=function()error("directory scan on the first frame")end
+    lfs.attributes=function(...)
+        calls=calls+1
+        return oldAttr(...)
+    end
+    local function open(panel)
+        local pet=C:new{panel=panel}
+        local slot=pet:build({}, {width=600,height=pet:heightRange().height})
+        slot:paintTo(Kit.canvas(),0,0)
+        pet:destroy();slot:free()
+    end
+    open(false);open(true)
+    calls=0
+    for _idx=1,10 do open(false);open(true)end
+    assert(calls==0 and saves==before)
+    Companion.phrase,Companion.shown,lfs.dir,lfs.attributes=oldPhrase,oldShown,oldDir,oldAttr
+end)
+check("warm home defers new speech until after the first paint",function()
+    local Facts=require("moonflow_home.facts")
+    local Companion=require("moonflow_home.companion")
+    local ctx={}
+    Facts.invalidate()
+    Facts.load(ctx,function()return true end,function(facts,err)assert(facts,err)end)
+    local UI=require("ui/uimanager")
+    local oldTick,oldShown,oldPhrase=UI.nextTick,Companion.shown,Companion.phrase
+    local queued,calls={},0
+    UI.nextTick=function(_,fn)queued[#queued+1]=fn end
+    Companion.shown=nil
+    Companion.phrase=function()calls=calls+1;return {text="已更新",mood="neutral"}end
+    local pet=require("moonflow_home.critter"):new()
+    pet:build(ctx,{width=600,height=200})
+    pet:activate()
+    assert(calls==0 and #queued==1)
+    queued[1]()
+    assert(calls==1 and pet.phrase.text=="已更新")
+    pet:destroy()
+    UI.nextTick,Companion.shown,Companion.phrase=oldTick,oldShown,oldPhrase
+end)
+check("shelf change refreshes the book without running the reading stats query again",function()
+    local ctx={source={id="local"}}
+    local current=Catalog.recentShelf
+    local daily=Stats.dailyBySource
+    local title,daily_calls="上次阅读",0
+    Stats.dailyBySource=function()daily_calls=daily_calls+1;return {{ymd=day,seconds=600}}end
+    Catalog.recentShelf=function(_,limit)
+        assert(limit==4)
+        return {title=title,percent=23},{}
+    end
+    Facts.invalidate()
+    local function load()
+        local result
+        Facts.load(ctx,function()return true end,function(facts)result=facts end)
+        return result
+    end
+    assert(load().book.title==title and daily_calls==1)
+    title="这次阅读";Facts.invalidate(ctx,true)
+    assert(load().book.title==title and daily_calls==1)
+    Facts.invalidate();Stats.dailyBySource,Catalog.recentShelf=daily,current
 end)
 check("color-rectangles-use-rgb-method-and-pixel-font-is-registered",function()
     Kit.color_enabled=true;Kit.display.theme_preset="ocean"

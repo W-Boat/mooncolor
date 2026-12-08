@@ -291,7 +291,7 @@ function Popup:pick(row)
     local defer=UIManager.tickAfterNext or UIManager.nextTick
     defer(UIManager,function()
         if require("ui.exit_windows").exiting then return end
-        require("ui.guard").call("moonflow companion answer",require("moonflow_home.store").transaction,callback)
+        require("ui.guard").call("moonflow companion answer",require("moonflow_home.store").afterPaint,callback)
     end)
 end
 

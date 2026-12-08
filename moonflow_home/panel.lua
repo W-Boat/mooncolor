@@ -13,14 +13,12 @@ function M.attach(load)
             self._moonflow_slot=nil
         end
         local result=update(self,...)
-        if not O.get("critter_panel")or self.editing then return result end
+        if self.editing or not O.get("critter_panel")then return result end
         local Theme=require("ui.themes")
         local c=require("moonflow_home.critter"):new{panel=true}
-        local h=c:heightRange().height
+        local h=c:heightRange(nil,{width=self.width}).height
         local group=self[1]
         if group:getSize().h+h>require("device").screen:getHeight()-Theme.px(100)then return result end
-        local Facts=require("moonflow_home.facts")
-        c.facts=Facts.last or Facts.blank()
         local UI=package.loaded["apps/reader/readerui"]
         local FM=package.loaded["apps/filemanager/filemanager"]
         local ui=UI and UI.instance or(FM and FM.instance)
@@ -33,6 +31,8 @@ function M.attach(load)
         if identity and identity.source_id then
             ctx.source=identity.source or {id=identity.source_id}
         end
+        local Facts=require("moonflow_home.facts")
+        c.facts=Facts.cached(ctx,true)or Facts.blank()
         if identity and identity.book and reading.fraction then
             local now=os.time()
             local book=require("moonflow_home.vendor.book").facts(

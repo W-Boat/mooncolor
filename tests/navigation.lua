@@ -15,7 +15,7 @@ check("old-and-malformed-settings-fall-back-without-writing",function()
     saved.sidebar_style="invalid";saved.sidebar_labels="false";saved.navbar_style="unknown"
     Engine.reload();assert(Engine.config().sidebar_style=="pill"and Engine.config().navbar_style=="pill")
     assert(Engine.config().sidebar_labels==true)
-    assert(not Engine.set("loading_screen",false)and not Engine.set("navbar_style","unknown"))
+    assert(Engine.set("loading_screen",false)and not Engine.set("navbar_style","unknown"))
     saved.sidebar_style=nil;saved.sidebar_labels=nil;saved.navbar_style="line"
     Engine.reload();assert(not Engine.config().sidebar_labels)
 end)

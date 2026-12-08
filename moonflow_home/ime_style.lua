@@ -165,11 +165,10 @@ end
 
 local function styleKeys(keyboard, strip, root, BB, Theme)
     local colors = strip.moonflow_colors
-    local themed = strip.moonflow_style == "theme"
     root.background = colors.panel
     root.color = colors.outline
-    local faces = {}
-    local rounding = themed and 0 or Theme.px(4)
+    local faces = strip.moonflow_faces
+    local rounding = strip.moonflow_radius
     local inset = Theme.px(6)
     local lightGray = BB.COLOR_LIGHT_GRAY
     local colorType = type(lightGray)
@@ -185,11 +184,9 @@ local function styleKeys(keyboard, strip, root, BB, Theme)
                 local border = frame.bordersize or 0
                 frame.radius = math.max(0, math.min(rounding,
                     math.floor(math.min(key.width, key.height) / 2) - border))
-                if themed then
-                    -- KOReader's flash forces two synchronous paints and waits
-                    -- for the display before invoking the key callback.
-                    key.flash_keyboard = false
-                end
+                -- KOReader's flash forces two synchronous paints and waits
+                -- for the display before invoking the key callback.
+                key.flash_keyboard = false
                 styleLabels(frame[1], key.width - 2 * border - inset, faces, Theme,
                     active and colors.active_ink or colors.ink, colors.muted, false)
             end
@@ -204,6 +201,7 @@ function M.install(assign)
     local Theme = require("ui.themes")
     local Geometry = require("ui/geometry")
     local original = Strip.new
+    local cached_theme,cached_accent,cached_color,cached_style,cached_palette
     assign(Strip, "new", function(class, opts)
         local strip = original(class, opts)
         local style = Options.get("ime_clean_style")
@@ -215,7 +213,18 @@ function M.install(assign)
             strip.face = Theme.face("cfont", face.orig_size * 100 / Theme.scale()) or face
         end
         strip.moonflow_style = style
-        strip.moonflow_colors = palette(BB, Theme, style)
+        local theme=Theme.current()
+        local device=require("device")
+        local color=(not device.hasColorScreen or device:hasColorScreen())
+            and (not device.screen.isColorEnabled or device.screen:isColorEnabled())
+        if not cached_palette or theme~=cached_theme or theme.color.accent~=cached_accent
+            or color~=cached_color or style~=cached_style then
+            cached_theme,cached_accent,cached_color,cached_style=theme,theme.color.accent,color,style
+            cached_palette=palette(BB,Theme,style)
+        end
+        strip.moonflow_colors = cached_palette
+        strip.moonflow_faces = {}
+        strip.moonflow_radius = Theme.px(Options.get("ime_key_radius"))
         styleStrip(strip, strip.moonflow_colors, BB, Theme, Geometry)
         return strip
     end)

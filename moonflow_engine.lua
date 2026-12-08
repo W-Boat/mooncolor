@@ -2,7 +2,8 @@
 local root=require("moonflow_home.paths").getPluginDir()
 local Engine={ID="ext.moonflow",VERSION=dofile(root.."_meta.lua").version,installed=false,coverage={}}
 local defaults={enabled=true,navbar_style="pill",navbar_labels=true,navbar_compact=false,
-    sidebar_style="pill",sidebar_labels=true,sidebar_compact=false,status_text="",status_background="",status_radius=0}
+    sidebar_style="pill",sidebar_labels=true,sidebar_compact=false,status_text="",status_background="",status_radius=0,
+    loading_screen=false,selection_compact=true}
 local styles={native=true,pill=true,line=true,tonal=true,top=true,dot=true,simpleui=true,floating=true}
 local config,Settings
 function Engine.reload()config=nil end
@@ -48,6 +49,7 @@ function Engine.install()
         local options=require("moonflow_home.options")
         if options.get("role_chat")then Engine.attachRoleChat()end
         if options.get("ime_clean_style")~="native"then Engine.attachIME()end
+        if Engine.config().loading_screen then Engine.attachLoading()end
         require("moonflow_home.panel").attach(require("moonflow_home.options").get("critter_panel"))
     end)
     if not ok then
@@ -57,6 +59,15 @@ function Engine.install()
     end
     Engine.installed,Engine.error=true,nil
     return true
+end
+function Engine.attachLoading()
+    if Engine.coverage.loading_screen then return true end
+    local ok,installed=pcall(function()
+        return require("moonflow_home.loading").install(function()return Engine.config().loading_screen end)
+    end)
+    if ok and installed then Engine.coverage.loading_screen=true;return true end
+    require("logger").warn("moonflow opening view unavailable",installed)
+    return false
 end
 function Engine.attachIME()
     if Engine.ime_attached then return end
@@ -80,10 +91,16 @@ function Engine.set(key,value,desktop)
     if status_color and value~="" and not value:match("^%x%x%x%x%x%x$") then return false end
     if(key=="navbar_style"or key=="sidebar_style")and not styles[value]then return false end
     if Engine.config()[key]==value then return true end
+    if key=="loading_screen" and value and not Engine.attachLoading()then
+        require("ui.themes.widgets.toast"):new{text="当前月读版本无法接入全屏加载页"}:show()
+        return false
+    end
     Settings.getSource(Engine.ID)[key]=value
     Settings.saveSource(Engine.ID)
     Engine.reload()
-    if status_color or key=="status_radius" then
+    if key=="loading_screen"or key=="selection_compact"then
+        if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
+    elseif status_color or key=="status_radius" then
         if desktop and not desktop.closed then
             if desktop.topbar and desktop.updateTopbar then desktop:updateTopbar()
             else desktop:updateView()end

@@ -58,7 +58,7 @@ BB.new=BB.new or function()
     return {fill=function()end,setPixel=function()end}
 end
 BB.Color8=function(v)assert(type(v)=="number"and v>=0 and v<=255,"RGB leaked to gray");return v end
-saved={navbar_labels=false,navbar_style="line",loading_screen=true,auto_update_check=true};saves=0
+saved={navbar_labels=false,navbar_style="line",auto_update_check=true};saves=0
 local Settings=require("utils.settings")
 Settings.getSource=function(id)if id=="ext.mooncolor"then return {}end;assert(id=="ext.moonflow");return saved end
 Settings.saveSource=function(id)assert(id=="ext.moonflow");saves=saves+1 end
@@ -81,7 +81,7 @@ end}
 package.loaded["ui.exit_windows"]={exiting=false}
 package.loaded["ui.guard"]={call=function(_,fn,...)local ok,a=pcall(fn,...);assert(ok,a);return ok,a end}
 -- Detect accidental reintroduction of removed features during installation.
-local blocked={"moonflow_loading","moonflow_update","moonflow_install","moonflow_tools",
+local blocked={"moonflow_home.loading","moonflow_update","moonflow_install","moonflow_tools",
     "apps/reader/readerui","apps/reader/modules/readerrolling","online.hitokoto","http.request","workers.job"}
 for _,name in ipairs(blocked)do package.preload[name]=function()error("removed dependency: "..name)end end
 local UI=require("ui/uimanager")
@@ -112,6 +112,7 @@ lua.execute((ROOT/'tests/reading_ai.lua').read_text(encoding='utf-8'))
 lua.execute('assert(not package.loaded["moonkeys.skin"] and not package.loaded["lr.integration"])')
 lua.execute((ROOT/'tests/statusbar.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/reading_extensions.lua').read_text(encoding='utf-8-sig'))
+lua.execute((ROOT/'tests/selection_and_loading.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/lyrics.lua').read_text(encoding='utf-8'))
 results=[dict(x.items())for x in lua.globals().results.values()]
 assert lua.eval('Engine.VERSION') == lua.eval('dofile(PLUGIN_ROOT.."/_meta.lua").version')

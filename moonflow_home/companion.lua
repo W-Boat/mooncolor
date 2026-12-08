@@ -2,11 +2,11 @@
 local M={live=setmetatable({},{__mode="k"}),revision=0}
 local Store=require("moonflow_home.store")
 local Settings=require("moonflow_home.vendor.settings")
-local Mood=require("moonflow_home.vendor.mood")
-local Phrases=require("moonflow_home.vendor.phrases")
-local Reactions=require("moonflow_home.vendor.reactions")
-local Challenge=require("moonflow_home.vendor.challenge")
-local function phraseOptions()
+function M.visible(facts)
+    local shown=M.shown
+    if shown and (shown.sticky or shown.phrase and shown.phrase.idle or shown.facts==facts)then return shown.phrase end
+end
+local function phraseOptions(Phrases)
     local source=Settings.source();local enabled={};local parts={source,Settings.pick()or "",Settings.userName()or ""}
     for _,cat in ipairs(Phrases.CATEGORIES)do enabled[cat.id]=Settings.categoryOn(cat.id);parts[#parts+1]=tostring(enabled[cat.id])end
     local custom,mtime
@@ -18,7 +18,13 @@ function M.notify(layout_changed)
     M.revision=M.revision+1
     for c in pairs(M.live)do
         if c.active and c.slot then
-            c:refresh()
+            if layout_changed then
+                c.phrase=nil
+                c:refresh()
+                if not c.panel then c:requestFacts()end
+            elseif M.shown then
+                c:updateFacts(c.facts,M.shown.phrase)
+            end
         elseif layout_changed then
             c.layout_pending=true
         else
@@ -32,7 +38,7 @@ function M.reply(reply,owner)
     if owner and owner.bubble and owner.slot then
         owner.phrase=reply
         owner.bubble:setSpeech(reply.text,reply.sub)
-        owner:dirty()
+        owner:dirty(true)
         for c in pairs(M.live)do if c~=owner then c.pending=true end end
     else M.notify()end
 end
@@ -49,7 +55,10 @@ function M.clearSpeech(owner,phrase)
     if owner.bubble then owner.bubble:setSpeech(nil)end
 end
 function M.prepare(facts,device)
-    return Store.transaction(function()
+    local Mood=require("moonflow_home.vendor.mood")
+    local Reactions=require("moonflow_home.vendor.reactions")
+    local Challenge=require("moonflow_home.vendor.challenge")
+    return Store.afterPaint(function()
         local day=os.date("%Y-%m-%d")
         Mood.update(day,facts.stats_fresh and facts.today_secs or nil,facts.daily_goal_secs)
         Reactions.observe(day)
@@ -81,15 +90,22 @@ function M.prepare(facts,device)
     end)
 end
 function M.phrase(facts,force)
-    return Store.transaction(function()
+    return Store.afterPaint(function()
         local now=os.time();local last=M.shown
         if not force and last and last.phrase and last.phrase.idle then return last.phrase end
         local holding=last and last.sticky and now-last.at<1200
         if not force and holding then return last.phrase end
-        local opts,signature=phraseOptions()
+        if not force and last and last.facts==facts and now-last.at<1200 then return last.phrase end
+        local Phrases=require("moonflow_home.vendor.phrases")
+        local opts,signature=phraseOptions(Phrases)
         if not force and not holding and Settings.reactionsOn()then
+            local Reactions=require("moonflow_home.vendor.reactions")
             local reaction=Reactions.peek()
-            local line=reaction and require("moonflow_home.vendor.reaction_lines").pick(reaction.kind,reaction.data,Mood.tier(Mood.read().score),Settings.pick())
+            local line
+            if reaction then
+                local Mood=require("moonflow_home.vendor.mood")
+                line=require("moonflow_home.vendor.reaction_lines").pick(reaction.kind,reaction.data,Mood.tier(Mood.read().score),Settings.pick())
+            end
             if line then Reactions.take();M.shown={phrase=line,at=now,sticky=true};return line end
         end
         local token=(facts.streak_record or facts.streak_milestone)and(os.date("%Y-%m-%d")..":"..tostring(facts.streak))or nil
@@ -97,12 +113,12 @@ function M.phrase(facts,force)
         if not force and last and now-last.at<1200 then
             if last.signature==signature and not due then
                 local kept=Phrases.refresh(last.phrase,facts)
-                if kept then M.shown.phrase=kept;return kept end
+                if kept then M.shown.phrase,M.shown.facts=kept,facts;return kept end
             end
         end
         local phrase=Phrases.pick(facts,opts,due)
         if due and phrase and phrase.source and phrase.source.celebrate then Store:setNoFlush("simpleui_critter_celebrated",token)end
-        M.shown={phrase=phrase,at=now,signature=signature}
+        M.shown={phrase=phrase,at=now,signature=signature,facts=facts}
         return phrase
     end)
 end
@@ -110,7 +126,7 @@ function M.talk(owner,builtin)
     if not builtin and M.ai_exchange and owner.phrase and owner.phrase.text==M.ai_exchange.opener then
         return require("moonflow_home.reading_ai").show(owner,M.ai_exchange)
     end
-    return Store.transaction(function()
+    return Store.afterPaint(function()
         local facts=owner.facts or require("moonflow_home.facts").blank()
         local anchor=owner.bubble and owner.bubble.anchor
         if not anchor then
@@ -122,16 +138,18 @@ function M.talk(owner,builtin)
         end
         owner.dialogue_count=(owner.dialogue_count or 0)+1
         local turn=owner.dialogue_count%3
+        local face=require("moonflow_home.fonts").face(false)
         return require("moonflow_home.vendor.talk").open{
             show_reading=turn==1,show_topics=turn==2,show_copilot=turn==0,
             owner=owner,
             anchor=anchor,critter_rect=owner.critter_rect,unit=owner.bubble and owner.bubble.unit or require("ui.themes").px(2),
             scale=owner.bubble and owner.bubble.scale or require("ui.themes").scale()/100,
             facts=facts,side=owner.panel and require("moonflow_home.options").get("critter_panel_side")or require("moonflow_home.options").get("critter_side"),
-            style=Settings.bubbleStyle(),faces={message=require("moonflow_home.fonts").face(false),message_bold=require("moonflow_home.options").get("critter_text_bold"),answer=require("moonflow_home.fonts").face(false)},
+            style=Settings.bubbleStyle(),faces={message=face,message_bold=require("moonflow_home.options").get("critter_text_bold"),answer=face},
             library=require("moonflow_home.library").controller(owner.ctx),
             on_accept=function(offer)
                 if not facts.stats_fresh then return end
+                local Challenge=require("moonflow_home.vendor.challenge")
                 local challenge=Challenge.accept(offer,facts,os.time(),Challenge.read())
                 if challenge then Challenge.write(challenge);facts.challenge=Challenge.facts(challenge,facts,os.time(),math.random)end
             end,

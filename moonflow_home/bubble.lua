@@ -3,6 +3,7 @@ local Container=require("ui/widget/container/widgetcontainer")
 local Geom=require("ui/geometry")
 local Theme=require("ui.themes")
 local Original=require("moonflow_home.vendor.bubble")
+local paint=require("moonflow_home.paint").rect
 local Bubble=Container:extend{}
 function Bubble:init()
     self:setSpeech(self.text,self.detail)
@@ -46,20 +47,22 @@ function Bubble:paintTo(bb,x,y)
     self.dimen.x,self.dimen.y=x,y
     local size=self[1] and not self.placeholder and self[1]:getSize() or self.dimen
     local y0=y+math.floor((self.height-size.h)/2)
-    self.anchor=Geom:new{x=x,y=y0,w=size.w,h=size.h}
+    local anchor=self.anchor or Geom:new{}
+    anchor.x,anchor.y,anchor.w,anchor.h=x,y0,size.w,size.h
+    self.anchor=anchor
     if not self.suppress and self[1] and not self.placeholder then
         self[1]:paintTo(bb,x,y0)
     else
-        require("moonflow_home.paint").rect(bb,x,y,self.width,self.height,Theme.current().color.page)
+        local colors=Theme.current().color
+        paint(bb,x,y,self.width,self.height,colors.page)
         if not self.suppress and self.placeholder then
             self.placeholder:paintTo(bb,x,y)
         elseif not self.suppress and self.idle then
             local unit=math.floor(math.min(self.width/13,self.height/10,self.unit*2))
             if unit<1 then return end
-            local ink=Theme.current().color.ink
+            local ink=colors.ink
             local left=x+math.floor((self.width-13*unit)/2)
             local top=y+math.floor((self.height-10*unit)/2)
-            local paint=require("moonflow_home.paint").rect
             for _,row in ipairs(idle_rows)do paint(bb,left+row[1]*unit,top+row[2]*unit,row[3]*unit,unit,ink)end
         end
     end

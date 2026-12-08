@@ -9,6 +9,8 @@ local O=require("moonflow_home.options")
 local Settings=require("moonflow_home.vendor.settings")
 local Facts=require("moonflow_home.facts")
 local HOME_HEIGHT, PANEL_HEIGHT, BASE_WIDTH=92,104,180
+local idle={mood="neutral",idle=true}
+local greeting={text="我在这里，陪你读下一页。",mood="neutral"}
 local Companion=setmetatable({},{__index=function(_,key)return require("moonflow_home.companion")[key]end,
     __newindex=function(_,key,value)require("moonflow_home.companion")[key]=value end})
 local M=setmetatable({id="ext.moonflow.critter",label="像素读书伴侣",icon="pets",category="daily",
@@ -44,12 +46,14 @@ function M:heightRange(ctx, opts)
 end
 function M:createWidget()
     Companion.live[self]=true
-    self.facts=self.facts or Facts.cached(self.ctx)or Facts.blank()
+    self.facts=self.facts or Facts.cached(self.ctx,true)or Facts.blank()
     local f=self.facts
     -- Settings can change while facts remain cached.
     f.critter_id,f.user_name=Settings.pick(),Settings.userName()
     f.daily_goal_secs,f.goal=Facts.goals()
-    local phrase=Companion.phrase(f,false)or{text="我在这里，陪你读下一页。",mood="neutral"}
+    -- Entering either host must not pick from or persist the dialogue deck.
+    -- Once visible, the home can replace this frame with a fresh line.
+    local phrase=self.phrase or Companion.visible(f) or (self.panel and idle or greeting)
     self.phrase=phrase
     local w,h=self.opts.width,self.opts.height
     -- Fit the requested scale to the slot, including short multi-column cards.
@@ -75,9 +79,10 @@ function M:createWidget()
         require("moonflow_home.vendor.bubble").minWidth(Theme.scale()/100*scale,true,style,unit)))
     local budget=available-min_speech
     local Assets=require("moonflow_home.vendor.assets")
+    local character=Assets.selected(f.critter_id)
+    self.sprite_path=character and Assets.imagePath(character,mood)
     if mood~="neutral"then
-        local character=Assets.get(f.critter_id)
-        if character and Assets.imagePath(character,mood)~=Assets.imagePath(character,"neutral")then
+        if character and self.sprite_path~=Assets.imagePath(character,"neutral")then
             pet=Sprite.widget(f.critter_id,mood,neutral_size.w,sprite_h)
             if neutral.free then neutral:free()end
         end
@@ -85,18 +90,15 @@ function M:createWidget()
     local psize=pet:getSize()
     local left,right={},{}
     local ids={left=Settings.decorIds("left"),right=Settings.decorIds("right")}
-    local catalog={}
-    if budget>=Theme.px(12) and (#ids.left>0 or #ids.right>0)then
-        for _,entry in ipairs(Assets.decorList())do catalog[entry.id]=entry end
-    end
     local decor_width,closed=0,{}
     local function addDecoration(which,list,id)
-        local entry=catalog[id]
-        if not entry or closed[which] then return end
+        if not id or closed[which] then return end
         local spacing=#list==0 and which~=side and bubble_gap or gap
         local room=budget-decor_width-spacing
         if room<Theme.px(12)then closed[which]=true;return end
-        local image=Sprite.file(entry.path,math.min(room,Theme.px(52*scale)),sprite_h,neutral.pixel,entry.anchor=="floor")
+        local entry=Assets.decor(id)
+        if not entry then return end
+        local image=Sprite.file(entry.path,math.min(room,Theme.px(52*scale)),sprite_h,neutral.pixel,entry.anchor=="floor",true)
         local size=image:getSize()
         if size.w>room then
             if image.free then image:free()end
@@ -154,6 +156,7 @@ function M:createWidget()
     local left_edge=math.min(pet_position.x,speech_x)
     local right_edge=math.max(pet_position.x+pet_position.w,speech_x+speechw)
     local hit=Geom:new{w=right_edge-left_edge,h=row_h}
+    self.speech_area={x=speech_x,y=row_top,w=speechw,h=row_h}
     local function interactionRect()
         hit.x,hit.y=tap.dimen.x+left_edge,tap.dimen.y+row_top
         return hit
@@ -167,34 +170,50 @@ function M:createWidget()
     return tap
 end
 function M:interact()return Companion.talk(self)end
-function M:dirty()
-    if not self.panel then return Base.dirty(self)end
+function M:dirty(speech_only)
     local slot=self.slot
-    if self.active and slot and slot.painted and self.panel_host then
-        require("ui/uimanager"):setDirty(self.panel_host,"ui",slot.painted:copy())
+    local host=self.panel and self.panel_host or self.desktop
+    if self.active and slot and slot.painted and host then
+        local area=slot.painted
+        local speech=speech_only and self.speech_area
+        local rect=speech and Geom:new{x=area.x+speech.x,y=area.y+speech.y,w=speech.w,h=speech.h} or area:copy()
+        require("ui/uimanager"):setDirty(host,"ui",rect)
     end
 end
 function M:showSettings(desktop)
     desktop=desktop or self.ctx and self.ctx.desktop
     return require("moonflow_home.menu").open(desktop)
 end
+function M:updateFacts(facts,phrase)
+    self.facts=facts
+    local previous=self.phrase
+    local next=phrase or Companion.phrase(facts,false)
+    -- A second observer may be sharing the same snapshot.
+    if not next then return end
+    self.phrase=next
+    local Assets=require("moonflow_home.vendor.assets")
+    local character=Assets.selected(facts.critter_id)
+    if previous and (previous.mood==next.mood or (character and Assets.imagePath(character,next.mood or "neutral")==self.sprite_path))then
+        if previous.text~=next.text or previous.sub~=next.sub then
+            self.bubble:setSpeech(next.text,next.sub)
+            self:dirty(true)
+        end
+    else
+        self:refresh()
+    end
+end
 function M:requestFacts()
-    if self.panel then return end -- quick panel only uses already known facts
+    if self.panel or self.request_pending then return end
+    self.request_pending=true
     self.generation=(self.generation or 0)+1
     local generation=self.generation
     Facts.load(self.ctx,function()return self.active and self.slot~=nil and self.generation==generation end,function(facts,err)
+        self.request_pending=nil
         if not facts then self.stats_error=err;return end
         self.pending=nil
-        local previous=self.phrase
-        self.facts=Companion.prepare(facts,true)
-        local next=Companion.phrase(self.facts,false)
-        if not previous or not next or previous.mood~=next.mood then
-            self:refresh()
-        elseif previous.text~=next.text or previous.sub~=next.sub then
-            self.phrase=next
-            self.bubble:setSpeech(next.text,next.sub)
-            self:dirty()
-        end
+        facts.critter_id,facts.user_name=Settings.pick(),Settings.userName()
+        facts.daily_goal_secs,facts.goal=Facts.goals()
+        self:updateFacts(Companion.prepare(facts,true))
         if O.get("critter_ai")and O.get("critter_ai_auto")and O.get("critter_ai_day")~=os.date("%Y-%m-%d")then
             local UI=require("ui/uimanager")
             local defer=UI.tickAfterNext or UI.nextTick
@@ -208,18 +227,19 @@ function M:onActivate()
     if self.panel then return end
     if self.layout_pending then
         self.layout_pending=nil
+        self.phrase=nil
         self:refresh()
     end
     local cached=Facts.cached(self.ctx)
-    if self.pending or not cached or self.day~=os.date("%Y-%m-%d")then
-        self.pending=nil;self.day=os.date("%Y-%m-%d");self:requestFacts()
-    elseif self.facts~=cached then
-        self.facts=Companion.prepare(cached,true);self:refresh()
+    if self.pending or not cached or self.facts~=cached or self.phrase~=Companion.visible(cached)then
+        self.pending=nil
+        self:requestFacts()
     end
 end
 function M:onDeactivate()
     self.generation=(self.generation or 0)+1
-    require("moonflow_home.talk_window").close(self)
+    self.request_pending=nil
+    local window=package.loaded["moonflow_home.talk_window"];if window then window.close(self)end
     local ai=package.loaded["moonflow_home.reading_ai"];if ai then ai.cancel(self)end
 end
 function M:onDestroy()
@@ -229,7 +249,7 @@ end
 function M:onEvent(event)
     if event~="stats_changed"and event~="shelf_changed"then return end
     if event=="shelf_changed"and self.ctx.shelf_memo then self.ctx.shelf_memo.key=nil end
-    Facts.invalidate()
+    Facts.invalidate(self.ctx,event=="shelf_changed")
     if self.active then self:requestFacts()else self.pending=true end
 end
 return M

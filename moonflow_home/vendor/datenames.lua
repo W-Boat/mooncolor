@@ -17,6 +17,13 @@ local _ = require("moonflow_home.vendor.i18n").translate
 
 local DateNames = {}
 
+function DateNames.period(hour)
+    if hour >= 20 then return "evening" end
+    if hour >= 12 then return "afternoon" end
+    if hour >= 5 then return "morning" end
+    return "night"
+end
+
 -- Returns an accessor that calls `build` once and serves the cached list.
 local function lazyList(build)
     local list

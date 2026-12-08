@@ -71,6 +71,7 @@ end
 function Moonflow:onSuspend()
     closeRoleChat(self.ui)
     local S=package.loaded["moonflow_home.session"];if S then S.pause()end
+    local Store=package.loaded["moonflow_home.store"];if Store then Store.flush()end
 end
 function Moonflow:onResume()local S=package.loaded["moonflow_home.session"];if S then S.resume()end end
 function Moonflow:onCloseDocument()
@@ -81,5 +82,6 @@ function Moonflow:onExit()
     closeRoleChat(self.ui)
     local S=package.loaded["moonflow_home.session"];if S then S.close(self.ui)end
     local W=package.loaded["moonflow_home.talk_window"];if W then W.close()end
+    local Store=package.loaded["moonflow_home.store"];if Store then Store.flush()end
 end
 return Moonflow

@@ -16,10 +16,16 @@ function M.face(detail)
     local Options=require("moonflow_home.options")
     local Theme=require("ui.themes")
     local Font=require("ui/font")
+    local host=package.loaded["ui.fonts"]
     local selected=Options.get(detail and "critter_detail_font"or "critter_font")
     local size=Theme.fontSize(detail and 12 or 15)*Options.get(detail and "critter_detail_size"or "critter_text_size")/100
     if selected=="pixel"or selected=="geist"then
         local name=selected=="pixel"and chinese or ascii
+        if host and host.getFace then
+            -- Moon can open bundled files by absolute path, skipping the font catalog.
+            local ok,face=pcall(host.getFace,bundled(name),math.max(10,math.floor(size)))
+            if ok and face then return face end
+        end
         if not M.registered or not M.registered[name]then
             register(name)
             M.registered=M.registered or {}
@@ -29,7 +35,6 @@ function M.face(detail)
     end
     if selected=="system"then return Theme.face(detail and "xx_smallinfofont"or "cfont",size*100/Theme.scale())end
     size=math.max(10,math.floor(size))
-    local host=package.loaded["ui.fonts"]
     if host and host.getFace then
         local ok,face=pcall(host.getFace,selected,size)
         if ok and face then return face end

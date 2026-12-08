@@ -120,6 +120,39 @@ local function scanDecor(dir, by_id, anchor)
 end
 
 local _list, _decor
+local characters, decorations = {}, {}
+
+-- Resolve only the requested asset on the render path. Full listings are
+-- reserved for the settings pickers.
+local function characterAt(root, id)
+    local dir = root .. "/" .. id
+    local neutral = findImage(dir, "neutral")
+    if neutral then return { id = id, dir = dir, files = { neutral = neutral } } end
+    local file = findImage(root, id)
+    if file then return { id = id, files = { neutral = file } } end
+end
+
+function Assets.selected(id)
+    if type(id) ~= "string" or id == "" or id:sub(1,1) == "." or id:find("[/\\]") then id = Assets.DEFAULT_ID end
+    if characters[id] == nil then
+        characters[id] = characterAt(Assets.userDir(), id) or characterAt(BUNDLED_DIR, id) or false
+    end
+    return characters[id] or (id ~= Assets.DEFAULT_ID and Assets.selected(Assets.DEFAULT_ID)) or nil
+end
+
+function Assets.decor(id)
+    if type(id) ~= "string" or id == "" or id:sub(1,1) == "." or id:find("[/\\]") then return end
+    if decorations[id] == nil then
+        local function at(root)
+            for _, anchor in ipairs({"wall", "floor", "ceiling"}) do
+                local file = findImage(anchor == "floor" and root or root .. "/" .. anchor, id)
+                if file then return { path = file, anchor = anchor } end
+            end
+        end
+        decorations[id] = at(Assets.userDecorDir()) or at(BUNDLED_DECOR_DIR) or false
+    end
+    return decorations[id] or nil
+end
 
 --- Available critters, sorted by name.
 function Assets.list()
@@ -152,6 +185,7 @@ end
 --- rendered images stay: their cache keys carry the file's modification time.
 function Assets.relist()
     _list, _decor = nil, nil
+    characters, decorations = {}, {}
 end
 
 --- Forgets the listings and the images rendered from them.
