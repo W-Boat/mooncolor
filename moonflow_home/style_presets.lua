@@ -2,6 +2,7 @@ local M = {}
 local Text = require("utils.text")
 local SOURCE = "ext.moonflow"
 local MAX_PRESETS = 32
+local ID_LIMIT = 99999999
 local layouts = {
     card = "border: 1px solid %s; background-color: %s; color: %s; padding: 0.4em 0.55em;",
     quote = "border-left: 0.22em solid %s; background-color: %s; color: %s; padding: 0.25em 0.55em; font-style: italic;",
@@ -73,11 +74,13 @@ function M.list()
     local saved = store().reading_style_presets
     local presets = {}
     if type(saved) ~= "table" then return presets end
-    for i = 1, MAX_PRESETS do
-        local id = "custom" .. i
-        local preset = load(saved[id], id)
-        if preset then presets[#presets + 1] = preset end
+    for id,raw in pairs(saved)do
+        if type(id)=="string" and id:match("^custom%d+$")then
+            local preset=load(raw,id)
+            if preset then presets[#presets+1]=preset end
+        end
     end
+    table.sort(presets,function(a,b)return tonumber(a.id:sub(7))<tonumber(b.id:sub(7))end)
     return presets
 end
 
@@ -94,16 +97,68 @@ function M.save(data, previous)
         id = previous.id
         preset.revision = current.revision + 1
     else
-        for i = 1, MAX_PRESETS do
-            local candidate = "custom" .. i
-            if not saved[candidate] then id = candidate; break end
+        local serial=math.floor(tonumber(settings.reading_style_next_id) or 0)
+        local count=0
+        for key in pairs(saved)do
+            local number=type(key)=="string" and tonumber(key:match("^custom(%d+)$"))
+            if number then serial=math.max(serial,number);count=count+1 end
         end
-        if not id then return nil, "自定义预设已达到 32 个，请修改现有预设" end
+        if count>=MAX_PRESETS or serial>=ID_LIMIT then return nil,"自定义预设达到上限，请删除闲置预设" end
+        settings.reading_style_next_id=serial+1
+        id="custom"..settings.reading_style_next_id
         preset.revision = 1
     end
     saved[id] = preset
     storage.saveSource(SOURCE)
     return load(preset, id)
+end
+
+function M.rename(preset,title)
+    local clean=token(title,72)
+    local current=clean and M.get(preset.id)
+    if not current or current.revision~=preset.revision then return end
+    local settings,storage=store()
+    settings.reading_style_presets[preset.id].title=clean
+    storage.saveSource(SOURCE)
+    return M.get(preset.id)
+end
+
+function M.remove(preset)
+    if not preset then return end
+    local active=M.get(preset.id)
+    if not active or active.revision~=preset.revision then return end
+    local settings,storage=store()
+    local oldSerial=tonumber(settings.reading_style_next_id) or 0
+    settings.reading_style_next_id=math.max(oldSerial,tonumber(preset.id:sub(7)) or 0)
+    settings.reading_style_presets[preset.id]=nil
+    if type(settings.reading_styles)=="table"then
+        for key,id in pairs(settings.reading_styles)do
+            if id==preset.id then settings.reading_styles[key]=nil end
+        end
+    end
+    if type(settings.reading_style_anchors)=="table"then
+        for key,modes in pairs(settings.reading_style_anchors)do
+            if type(modes)=="table" then
+                modes[preset.id]=nil
+                if not next(modes)then settings.reading_style_anchors[key]=nil end
+            end
+        end
+    end
+    storage.saveSource(SOURCE)
+    return true
+end
+
+function M.export(preset)
+    local data=M.validate(preset)
+    if data then return require("json").encode{format="moonflow.reading-preset",version=1,preset=data}end
+end
+
+function M.import(input)
+    if type(input)~="string" or #input>4096 then return end
+    local ok,data=pcall(require("json").decode,input)
+    if not ok or type(data)~="table" or data.format~="moonflow.reading-preset" or data.version~=1 then return end
+    local preset=M.validate(data.preset)
+    if preset then return prepare(preset)end
 end
 
 function M.anchor(book, preset)

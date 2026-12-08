@@ -7,7 +7,7 @@ local presets={
     {id="marked",title="网文卡片",summary="系统、任务、聊天和作者附言",sample="【系统提示】获得一枚铜钥匙。\n【聊天】阿青：我在楼下。"},
     {id="quotes",title="对白与卡片",summary="独立引号对白及显式网文标记",sample="“雨停了，我们走吧。”\n【任务】寻找北门。"},
     {id="dialogue",title="对白与聊天",summary="聊天标记或独立引号对白",sample="【聊天】阿青：我在楼下。\n「你听见了吗？」"},
-    {id="spoken",title="书页对白",summary="独立成段的引号对白，使用细线与浅色衬底",sample="“我们走吧。”\n窗外的风停了。\n「等我一下。」"},
+    {id="spoken",title="书页对白",summary="独立对白使用细线，段内对白使用浅色衬底",sample="“我们走吧。”\n窗外的风停了。她说：「等我一下。」"},
     {id="system",title="系统与任务",summary="系统通知、属性与任务提示",sample="〖叮！获得铜钥匙〗\n【属性面板】体力：12"},
     {id="notes",title="附言与弹幕",summary="作者附言、论坛楼层和弹幕",sample="【作者有话说】明天见。\n【论坛】三楼：我也注意到了。"},
 }
@@ -74,7 +74,7 @@ function M.classify(line,mode,anchor)
     end
     local value=line:match("^%s*(.-)%s*$")
     value=value:gsub("^　","")
-    if mode=="spoken" and quotation(value) then return "spoken" end
+    if mode=="spoken" and (quotation(value) or value:match('^".+"$') or value:match('^«.+»$')) then return "spoken" end
     for _,format in ipairs(formats)do
         if value:sub(1,#format[1])==format[1]then
             local kind=format[2]
@@ -90,6 +90,7 @@ function M.classify(line,mode,anchor)
     end
 end
 local inline={a=true,em=true,strong=true,b=true,i=true,span=true,u=true,s=true,small=true,sub=true,sup=true,br=true}
+local markupStyles={marked=true,quotes=true,dialogue=true,spoken=true,system=true,notes=true}
 local blocks={p="[pP]",div="[dD][iI][vV]",blockquote="[bB][lL][oO][cC][kK][qQ][uU][oO][tT][eE]"}
 local function inlineText(line)
     local valid=true
@@ -121,10 +122,12 @@ local function withStyle(open,style)
     end
     return open:sub(1,-2)..' style="'..style..'">'
 end
-function M.transform(html,mode,anchor)
+function M.transform(html,mode,anchor,keepChapterCoordinates)
     local custom=type(mode)=="table" and mode or Custom.get(mode)
+    if not custom and not markupStyles[mode] then return html,0 end
     local rich=custom or mode=="spoken"
     local decode=rich and require("utils.text").xmlDecode
+    local dialogue=mode=="spoken" and not keepChapterCoordinates and require("moonflow_home.dialogue_markup")
     local body_a,body_b=html:find("<[bB][oO][dD][yY]%f[%s>][^>]*>")
     if not body_a then return html,0 end
     local end_a
@@ -181,7 +184,14 @@ function M.transform(html,mode,anchor)
                 if kind then
                     local style=custom and custom.css or css[kind]
                     local styled=withStyle(open,style)
-                    if styled then open=styled;count=count+1 end
+                    if styled then
+                        open=mode=="spoken" and styled:sub(1,-2)..' data-moonflow-dialogue="1">' or styled
+                        count=count+1
+                    end
+                end
+                if dialogue then
+                    local marked,n=dialogue.inline(line)
+                    if n>0 then line=marked;count=count+n end
                 end
                 chunks[#chunks+1]=open..line..close
                 pos=last+1
@@ -217,6 +227,7 @@ function M.generate(origin,mode,identity)
     local preset=known(mode)
     if not preset then return end
     local anchor,serial=Custom.anchor(identity and styleKey(identity),preset)
+    if mode=="spoken" then serial=2 end
     local target=copyPath(origin,mode,serial)
     if not target then return end
     local lfs=require("libs/libkoreader-lfs")
@@ -231,7 +242,8 @@ function M.generate(origin,mode,identity)
     local html=input:read(MAX_CHAPTER+1)
     input:close()
     if not html or #html>MAX_CHAPTER or html:sub(1,16)=="<!--moon:temp-->"then return end
-    local styled,count=M.transform(html,preset.css and preset or mode,anchor)
+    -- Moon mirrors chapter annotations by their original DOM coordinate.
+    local styled,count=M.transform(html,preset.css and preset or mode,anchor,true)
     if count==0 then
         local entries=0
         for _ in pairs(empty_cache)do entries=entries+1 end
@@ -276,6 +288,10 @@ function M.attach(assign)
         for _,preset in ipairs(presets)do
             local path=copyPath(origin,preset.id)
             if path then paths[#paths+1]=path end
+            if preset.id=="spoken" then
+                path=copyPath(origin,preset.id,2)
+                if path then paths[#paths+1]=path end
+            end
         end
         for _,preset in ipairs(Custom.list())do
             local _,serial=Custom.anchor(styleKey(identity),preset)
@@ -327,6 +343,17 @@ function M.attach(assign)
     end
     M.chapter_available=true
 end
+function M.checkDeletedEdition(ui)
+    local path=ui and ui.document and ui.document.file
+    local mode=type(path)=="string" and path:match("/"..DIR:gsub("-","%%-").."%-(custom%d+)/book%.epub$")
+    if not mode or Custom.get(mode) or not ui.switchDocument then return end
+    require("ui/uimanager"):nextTick(function()
+        if ui.document and ui.document.file==path and not ui.tearing_down then
+            local target=layoutTarget(ui)
+            if target then target.apply(ui,target.snapshot,nil)end
+        end
+    end)
+end
 local function escape(value)
     return (value:gsub("&","&amp;"):gsub("<","&lt;"):gsub(">","&gt;"))
 end
@@ -339,7 +366,12 @@ function M.preview(ui,mode,sample,opts)
         local kind=M.classify(line,mode,opts and opts.anchor)
         if kind then matched=true end
         local style=type(mode)=="table" and mode.css or css[kind]
-        parts[#parts+1]=kind and ('<p style="'..style..'">'..escape(line)..'</p>') or ("<p>"..escape(line).."</p>")
+        local content=escape(line)
+        if mode=="spoken" then
+            local wrapped,n=require("moonflow_home.dialogue_markup").wrap(content)
+            content,matched=wrapped,matched or n>0
+        end
+        parts[#parts+1]=kind and ('<p style="'..style..'">'..content..'</p>') or ("<p>"..content.."</p>")
     end
     local Viewer=require("ui.themes.widgets.text_viewer")
     local title=opts and opts.title or (matched and "当前页样式预览" or "当前页 · 未命中样式规则")
@@ -405,6 +437,7 @@ local function apply(ui,snapshot,mode)
     set(identity,mode)
     local target=require("utils.extension").call("reader.chapter_variant",identity,index,origin)or origin
     if target==file then
+        if mode=="spoken" and ui.handleEvent then ui:handleEvent(require("ui/event"):new("ApplyStyleSheet"))end
         toast(mode and "已保存，本章无匹配内容时保持原文" or "已恢复原文")
         return
     end
@@ -431,17 +464,37 @@ local function sourceEpub(ui)
     if origin and not path:find("/"..DIR.."-",1,true)then return end
     return origin or path,Derived
 end
+local function dialoguePosition(ui, derived, target)
+    if not derived.locate or not ui.document.getXPointer or not ui.document.getTextFromXPointer then return end
+    local xp=ui.document:getXPointer()
+    local ok,text=pcall(function()
+        local block=require("reader.context").blockXPointer(xp)
+        local raw=ui.document:getTextFromXPointer(block)
+        if type(raw)=="string" then return require("utils.text").truncateUtf8(raw,240)end
+    end)
+    if not ok or not text or text=="" then return end
+    local percent=ui.rolling:getLastPercent()
+    return function()
+        local Reader=package.loaded["apps/reader/readerui"]
+        local reader=Reader and Reader.instance
+        if not reader or not reader.document or reader.document.file~=target then return end
+        local located,anchor=pcall(derived.locate,reader.document,text,percent)
+        if located and anchor then reader:handleEvent(require("ui/event"):new("GotoXPointer",anchor))end
+    end
+end
 local function switchEpub(ui,origin,target,Derived)
     local ds=require("docsettings"):open(target)
     local Prefs=require("reader.prefs")
     local prefs=Prefs.capture(ui)
     if prefs then Prefs.write(ds,prefs)end
-    local xp=ui.document.getXPointer and ui.document:getXPointer()
+    local changedMarkup=ui.document.file:find("/"..DIR.."-spoken/",1,true) or target:find("/"..DIR.."-spoken/",1,true)
+    local afterOpen=changedMarkup and dialoguePosition(ui,Derived,target)
+    local xp=not changedMarkup and ui.document.getXPointer and ui.document:getXPointer()
     if xp then ds:saveSetting("last_xpointer",xp)else ds:delSetting("last_xpointer")end
     ds:saveSetting("last_percent",ui.rolling:getLastPercent())
     ds:flush()
     Derived.remember(ui,origin,target~=origin and target or nil)
-    ui:switchDocument(target)
+    ui:switchDocument(target,nil,afterOpen or nil)
 end
 local function applyEpub(ui,snapshot,mode)
     if current()~=snapshot or not ui.document then return end
@@ -457,6 +510,7 @@ local function applyEpub(ui,snapshot,mode)
     local Paths=require("utils.paths")
     local identity=snapshot.identity
     local anchor,serial=Custom.anchor(styleKey(identity),preset)
+    if mode=="spoken" then serial=2 end
     if not Paths.bookWorkDir or not Paths.ensureDir then toast("此月读版本仅支持预览");return end
     local dir=Paths.bookWorkDir(identity.stable_id,identity.source_id).."/"..DIR.."-"..mode
     if not Paths.ensureDir(dir)then toast("无法创建样式缓存");return end
@@ -464,9 +518,12 @@ local function applyEpub(ui,snapshot,mode)
     if not ok or not Worker.start then toast("此月读版本仅支持预览");return end
     local Edition=require("moonflow_home.style_epub")
     local function open(target,rebuilt)
-        if current()==snapshot and ui.document and ui.document.file==file and (rebuilt or target~=file) then
+        if current()~=snapshot or not ui.document or ui.document.file~=file then return end
+        if rebuilt or target~=file then
             if rebuilt and file==target and ui.document.invalidateCacheFile then ui.document:invalidateCacheFile()end
             switchEpub(ui,origin,target,Derived)
+        elseif mode=="spoken" and ui.handleEvent then
+            ui:handleEvent(require("ui/event"):new("ApplyStyleSheet"))
         end
     end
     local revision=VERSION..(serial and "-r"..serial or "")
@@ -560,6 +617,12 @@ function M.open(ui,desktop)
     local Row=require("ui.themes.widgets.row")
     local Overlay=require("desktop.pages.setting.overlay")
     desktop=desktop or require("desktop.pages.setting").host(nil)
+    local function refresh()
+        if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+    end
+    local function input(title,label,initial,callback)
+        require("ui.themes.widgets.input"):new{title=title,fields={{label=label,text=initial or "",height=76}},callback=callback}:show()
+    end
     local function presetPage(preset)
         Overlay.push(desktop,{title=preset.title,sections=function()
             preset=known(preset.id) or preset
@@ -583,6 +646,29 @@ function M.open(ui,desktop)
                     end)
                 end}
             end end
+            if preset.revision then
+                rows[#rows+1]=function(width)
+                    return Row.widget{width=width,title="复制预设 JSON",icon="content_copy",callback=function()
+                        local encoded=Custom.export(preset)
+                        if encoded then require("device").input.setClipboardText(encoded);toast("已复制正文样式预设")end
+                    end}
+                end
+                rows[#rows+1]=function(width)
+                    return Row.widget{width=width,title="重命名",icon="edit",callback=function()
+                        input("重命名正文样式","预设名称",preset.title,function(value)
+                            if Custom.rename(preset,value)then refresh()else toast("请检查预设名称")end
+                        end)
+                    end}
+                end
+                rows[#rows+1]=function(width)
+                    return Row.widget{width=width,title="删除预设",icon="delete",callback=function()
+                        require("ui.themes.widgets.confirm"):new{text="删除这个正文样式预设？",ok_text="删除",ok_callback=function()
+                            if active==preset.id then choose(target,nil)end
+                            if Custom.remove(preset)then Overlay.closeAll(desktop)end
+                        end}:show()
+                    end}
+                end
+            end
             if target then rows[#rows+1]=function(width)
                 return Row.widget{width=width,title="套用于本书",icon="check",
                     callback=function()
@@ -611,6 +697,20 @@ function M.open(ui,desktop)
                 end)
             end}
         end)
+        table.insert(custom,2,function(width)
+            return Row.widget{width=width,title="导入正文样式",icon="file_download",kind="nav",callback=function()
+                input("导入正文样式","粘贴预设 JSON",nil,function(value)
+                    local preset=Custom.import(value)
+                    if not preset then toast("正文样式预设格式无效");return end
+                    M.preview(nil,preset,preset.sample,{title=preset.title.." · 导入预览",action="保存预设",save=function()
+                        local saved,err=Custom.save(preset)
+                        if not saved then toast(err or "无法保存预设");return end
+                        if registerDerived then registerDerived(saved.id)end
+                        refresh()
+                    end})
+                end)
+            end}
+        end)
         local restore={}
         if target then restore[1]=function(width)
             return Row.widget{width=width,title="恢复原文",icon="undo",enabled=active~=nil,
@@ -624,12 +724,58 @@ function M.open(ui,desktop)
                 if desktop.settings_overlay then desktop.settings_overlay:updateView()end
             end)
         end}
+        rows[#rows+1]=function(width)
+            local enabled=ui and ui.styletweak and ui.rolling and ui.doc_settings and ui.document
+            return Row.widget{width=width,title="本书排版细节",icon="tune",kind="nav",enabled=enabled and true or false,
+                callback=function()
+                    if enabled then require("moonflow_home.typeset_detail").open(ui,target and function()
+                        Overlay.closeAll(desktop);choose(target,"spoken")
+                    end or nil,function()Overlay.closeAll(desktop)end)end
+                end}
+        end
+        local okPresets,native=pcall(require,"reader.presets")
+        if okPresets and type(native.list)=="function"then rows[#rows+1]=function(width)
+            return Row.widget{width=width,title="整套排版预设",icon="bookmarks",kind="nav",
+                callback=function()require("moonflow_home.layout_presets").open(ui,desktop)end}
+        end end
         local ok,typeset=pcall(require,"features.typeset")
         if ok and type(typeset.show)=="function"then rows[#rows+1]=function(width)
             return Row.widget{width=width,title="月读排版",icon="format_line_spacing",kind="nav",
                 subtitle="段落、首字下沉、章节标题与引用",callback=typeset.show}
         end end
+        local okUnderline,underline=pcall(require,"features.underline.page")
+        if okUnderline and type(underline.sections)=="function"then rows[#rows+1]=function(width)
+            return Row.widget{width=width,title="月读正文横线",icon="horizontal_rule",kind="nav",callback=function()
+                Overlay.push(desktop,{title="正文横线",sections=function()return underline.sections(desktop)end})
+            end}
+        end end
+        if ui and ui.styletweak and ui.styletweak.tweaks_by_id and ui.styletweak.tweaks_by_id.pure_black_and_white then
+            rows[#rows+1]=function(width)
+                local tweak=ui.styletweak
+                local item=tweak.tweaks_by_id.pure_black_and_white
+                return Row.widget{width=width,title="原生纯黑白",icon="contrast",toggle=tweak:isTweakEnabled(item.id),
+                    callback=function()tweak:onToggleStyleTweak(item.id,item,true);refresh()end}
+            end
+        end
         sections[#sections+1]={title="文字与排版",rows=rows}
+        local bars={function(width)return require("moonflow_home.bookends").row(width,desktop)end}
+        local okBars,nativeBars=pcall(require,"features.bars.setting")
+        if okBars and type(nativeBars.entries)=="function"then
+            local supported,layout=pcall(require,"features.bars.layout")
+            if supported and type(layout.set)=="function"then
+                bars[#bars+1]=function(width)
+                    return Row.widget{width=width,title="阅读栏预设",icon="view_agenda",kind="nav",
+                        callback=function()require("moonflow_home.bar_presets").open(ui,desktop)end}
+                end
+            end
+            for _,entry in ipairs(nativeBars.entries(desktop))do
+                if entry.page then bars[#bars+1]=function(width)
+                    return Row.widget{width=width,title=entry.title,icon=entry.icon,kind="nav",
+                        callback=function()Overlay.push(desktop,entry.page)end}
+                end end
+            end
+        end
+        sections[#sections+1]={title="阅读页眉与页脚",rows=bars}
         return sections
     end})
 end

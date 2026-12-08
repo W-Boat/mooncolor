@@ -156,7 +156,12 @@ end)
 check("independent dialogue preset and book-only emphasis preserve unrelated styling",function()
     local input='<html><body><p>她说：“你好。”</p><p>“我们走吧。”</p><p>【系统】附近有人。</p></body></html>'
     local styled,count=Style.transform(input,"spoken")
-    assert(count==1 and styled:find('#eef1f4',1,true) and styled:gsub(' style="[^"]+"','')==input)
+    assert(count==3 and styled:find('#eef1f4',1,true) and styled:find('她说：<span class="moonflow-dialogue"',1,true))
+    local original=styled:gsub(' style="[^"]+"',''):gsub(' data%-moonflow%-dialogue="1"','')
+        :gsub('<span class="moonflow%-dialogue">',''):gsub('</span>','')
+    assert(original==input)
+    local chapter,applied=Style.transform(input,"spoken",nil,true)
+    assert(applied==1 and chapter:find('data-moonflow-dialogue="1"',1,true) and not chapter:find("<span",1,true))
     local writes,applies,flushed={},0,0
     local base='body { line-height: 1.5; }'
     local ui={rolling={},document={},styletweak={enabled=true,book_style_tweak=base,book_style_tweak_enabled=true,
@@ -169,10 +174,106 @@ check("independent dialogue preset and book-only emphasis preserve unrelated sty
     assert(emphasis.set(ui,"off") and writes.book_style_tweak==base and writes.book_style_tweak_enabled)
     assert(applies==3 and flushed==3)
 end)
+check("dialogue annotation preserves entities, nested markup and original punctuation",function()
+    local wrapper=require("moonflow_home.dialogue_markup")
+    local input='她说：&ldquo;<em>你好</em>&rdquo; <em title="«不可见»">「再见」</em> 与“未结束。'
+    local output,n=wrapper.inline(input)
+    assert(n==2 and output:find('title="«不可见»"',1,true))
+    assert(output:gsub('<span class="moonflow%-dialogue"[^>]+>',''):gsub('</span>','')==input)
+    local again,repeated=wrapper.inline(output)
+    assert(again==output and repeated==0)
+end)
+check("native CSS details round trip and apply once while preserving other tweaks",function()
+    local Detail=require("moonflow_home.typeset_detail")
+    local original='body { color: black; }'
+    local calls,apply={},0
+    local ui={document={},doc_settings={saveSetting=function()end,flush=function()end},
+        styletweak={enabled=true,book_style_tweak=original,book_style_tweak_enabled=true,
+            updateCssText=function(_,now)calls[#calls+1]=now;if now then apply=apply+1 end end}}
+    local options={heading="both",heading_width=3,heading_stroke="dashed",opening="double",ending="dots",
+        quote_width=4,font='Noto Serif',ink="ink",paper="gray",face_style="both",initial="bold"}
+    assert(Detail.set(ui,options) and not Detail.set(ui,options))
+    local css=ui.styletweak.book_style_tweak
+    assert(css:find('border-top:3px dashed #595959 !important;',1,true))
+    assert(css:find('font-family:"Noto Serif"',1,true))
+    assert(css:find('body > p:last-of-type',1,true))
+    assert(Detail.current(ui).heading_width==3 and Detail.current(ui).font=='Noto Serif')
+    assert(Detail.set(ui,{},true) and ui.styletweak.book_style_tweak==original and #calls==2 and apply==1)
+    local bad=Detail.validate{font='";} body {display:none}',heading_width=6,heading="invalid"}
+    assert(not next(bad))
+end)
+check("layout preset import bounds CRE values and ignores executable or arbitrary CSS fields",function()
+    local P=require("moonflow_home.layout_presets")
+    local json=package.loaded.json
+    local payload
+    package.loaded.json={encode=function(data)payload=data;return "fixture"end,
+        decode=function(value)assert(value=="fixture");return payload end}
+    local raw={name="书页",copt={font_size=24,font_base_weight=-.5,h_page_margins={22,25},t_page_margin=999,unknown=1},
+        details={heading="top",font="Noto Serif"},css="body {display:none}"}
+    local text=P.export(raw)
+    local loaded=assert(P.import(text))
+    assert(loaded.copt.font_base_weight==-.5 and loaded.copt.h_page_margins[2]==25 and not loaded.copt.t_page_margin)
+    assert(not loaded.copt.unknown and not loaded.css and loaded.details.heading=="top")
+    payload.version=2
+    assert(not P.import("fixture"))
+    package.loaded.json=json
+end)
+check("reader bar presets reuse Moon's setter and preserve the other bar",function()
+    local P=require("moonflow_home.bar_presets")
+    local oldLayout,oldBars=package.loaded["features.bars.layout"],package.loaded["features.bars"]
+    local changes,synced={},{}
+    package.loaded["features.bars.layout"]={set=function(which,slots) changes[which]=slots end}
+    package.loaded["features.bars"]={syncTopMargin=function()synced.top=true end,syncBottomHeight=function()synced.bottom=true end}
+    assert(P.apply(3,"bottom",{document={}}))
+    assert(changes.bottom[3].id=="progress_bar" and changes.bottom[3].row=="down" and synced.bottom)
+    assert(not changes.top and not synced.top and not P.apply(0,"both"))
+    package.loaded["features.bars.layout"],package.loaded["features.bars"]=oldLayout,oldBars
+end)
+check("new book defaults use Moon preferences before the first render and respect already configured books",function()
+    local L=require("moonflow_home.layout_presets")
+    local savedDefault=saved.layout_default
+    local oldPresets,oldPrefs=package.loaded["reader.presets"],package.loaded["reader.prefs"]
+    local preset={name="测试预设",copt={font_size=26},details={heading="left"},parts={}}
+    local data,writes={},0
+    local doc={readSetting=function(_,key)return data[key]end,saveSetting=function(_,key,value)data[key]=value end}
+    saved.layout_default=preset.name
+    package.loaded["reader.presets"]={list=function()return {preset}end}
+    package.loaded["reader.prefs"]={write=function(settings,values)
+        writes=writes+1;settings:saveSetting("copt_font_size",values.copt.font_size)
+    end}
+    assert(L.seed(doc,{file="新书.epub"}) and writes==1 and data.copt_font_size==26)
+    assert(data.book_style_tweak:find("border-left",1,true) and data.book_style_tweak_enabled)
+    assert(not L.seed(doc,{file="新书.epub"}) and writes==1)
+    data={doc_props={title="旧书"}}
+    assert(not L.seed(doc,{file="旧书.epub"}) and writes==1)
+    saved.layout_default=savedDefault
+    package.loaded["reader.presets"],package.loaded["reader.prefs"]=oldPresets,oldPrefs
+end)
+check("whole-book presets use a single native reload with per-book typesetting rules",function()
+    local P=require("moonflow_home.layout_presets")
+    local oldPresets,oldFont,oldDetail=package.loaded["reader.presets"],package.loaded["ui.fonts.reader"],package.loaded["moonflow_home.typeset_detail"]
+    local writes,reloads=0,0
+    local ui={rolling={},document={},doc_settings={},styletweak={},
+        reloadDocument=function()reloads=reloads+1 end,handleEvent=function()error("extra reflow")end}
+    package.loaded["ui.fonts.reader"]={supports=function(owner)return owner==ui end}
+    package.loaded["moonflow_home.typeset_detail"]={set=function(owner,details,defer,clear,typeset)
+        assert(owner==ui and details.heading=="left" and defer and clear and typeset.leading=="wide")
+        writes=writes+1
+    end}
+    package.loaded["reader.presets"]={list=function()return {}end,apply=function(owner,preset)
+        assert(owner==ui and preset.copt.font_size==28 and not preset.parts.typeset and preset.parts.example==true)
+        owner:reloadDocument()
+        return true
+    end}
+    assert(P.apply(ui,{details={heading="left"},copt={font_size=28},parts={example=true,typeset={leading="wide"}}}))
+    assert(writes==1 and reloads==1)
+    package.loaded["reader.presets"],package.loaded["ui.fonts.reader"],package.loaded["moonflow_home.typeset_detail"]=oldPresets,oldFont,oldDetail
+end)
 check("AI preset validation, revision, literal matching and saved reuse", function()
     local Custom=require("moonflow_home.style_presets")
-    local original=saved.reading_style_presets
+    local original,serial=saved.reading_style_presets,saved.reading_style_next_id
     saved.reading_style_presets=nil
+    saved.reading_style_next_id=nil
     assert(not Custom.validate{title="<script>",layout="card",palette="blue",prefixes={},quotation=true})
     assert(not Custom.validate{title="引用",layout="url()",palette="blue",prefixes={},quotation=true})
     assert(not Custom.validate{title="引用",layout="card",palette="blue",prefixes={},quotation=false})
@@ -191,7 +292,10 @@ check("AI preset validation, revision, literal matching and saved reuse", functi
     local edited=assert(Custom.save(data,record))
     assert(edited.id==record.id and edited.revision==2 and not Custom.save(data,record))
     assert(Custom.get(record.id).css:find("#E9F1EC",1,true))
-    saved.reading_style_presets=original
+    local renamed=assert(Custom.rename(edited,"新名称"))
+    assert(renamed.revision==edited.revision and Custom.remove(renamed))
+    assert(not Custom.get(renamed.id) and Custom.save(data).id=="custom2")
+    saved.reading_style_presets,saved.reading_style_next_id=original,serial
 end)
 check("Moon selection AI preview saves an offline preset and reopens the chapter at the original location",function()
     local Custom=require("moonflow_home.style_presets")
@@ -199,8 +303,9 @@ check("Moon selection AI preview saves an offline preset and reopens the chapter
         "ui.themes.widgets.text_viewer","ui.themes.widgets.progress_dialog","utils.extension","book.store","docsettings"}
     local previous={}
     for _,name in ipairs(modules)do previous[name]=package.loaded[name]end
-    local settings={saved.reading_styles,saved.reading_style_presets,saved.reading_style_anchors}
+    local settings={saved.reading_styles,saved.reading_style_presets,saved.reading_style_anchors,saved.reading_style_next_id}
     saved.reading_styles,saved.reading_style_presets,saved.reading_style_anchors=nil,nil,nil
+    saved.reading_style_next_id=nil
     local file=TEST_SETTINGS.."/1.html"
     local fd=assert(io.open(file,"wb"));fd:write('<html><body><p><strong>北门有守卫。</strong></p></body></html>');fd:close()
     local paths=require("utils.paths")
@@ -259,7 +364,7 @@ check("Moon selection AI preview saves an offline preset and reopens the chapter
     assert(html:find(' style=',1,true) and html:find('<strong>北门有守卫。</strong>',1,true))
     assert(paths.chapterOrigin(switched)==file and hooks["note.derived_dirs"]:match("custom1$"))
     for _,name in ipairs(modules)do package.loaded[name]=previous[name]end
-    saved.reading_styles,saved.reading_style_presets,saved.reading_style_anchors=unpack(settings,1,3)
+    saved.reading_styles,saved.reading_style_presets,saved.reading_style_anchors,saved.reading_style_next_id=unpack(settings,1,4)
     paths.chapterOrigin,Style.chapter_available,lfs.attributes=oldOrigin,oldAvailable,oldAttributes
 end)
 check("EPUB edition preserves resources, stores mimetype first, and writes only a derived file",function()

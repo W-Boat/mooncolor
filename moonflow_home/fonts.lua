@@ -49,17 +49,21 @@ function M.label(id)
     end
     return basename(id)
 end
-function M.pick(title,current,on_select)
+function M.pick(title,current,on_select,documentOnly)
     local Picker=require("ui.widgets.fontpicker")
     local Catalog=require("ui.fonts.catalog")
-    register(chinese)
-    register(ascii)
+    if not documentOnly then
+        register(chinese)
+        register(ascii)
+    end
     local selected_id=basename(current)
     local items,seen={},{}
     for _,item in ipairs(presets)do
-        items[#items+1]=item
-        seen[item.id]=true
-        if current==item.key then selected_id=item.id end
+        if not documentOnly or item.key=="system"then
+            items[#items+1]=documentOnly and {key="system",id="system",name="跟随原书",kind="system",category="other"} or item
+            seen[item.id]=true
+            if current==item.key then selected_id=item.id end
+        end
     end
     local function show(fonts)
         for _,item in ipairs(fonts or {})do
