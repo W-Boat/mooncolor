@@ -126,8 +126,6 @@ end
 function M.actions()
     return {
         {id="copilot",title=_("伴侣的阅读副驾驶"),icon="pets",scope="reader",run=function(ctx)M.open(ctx)end},
-        {id="life_journal",title=_("人生重开模拟器"),icon="sports_esports",scope="desktop",
-            run=function()require("moonflow_home.life_restart").open()end},
     }
 end
 return M

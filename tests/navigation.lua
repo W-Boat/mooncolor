@@ -126,16 +126,8 @@ end)
 check("settings-and-main-only-expose-requested-features",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
     local sections=desc.provides.features.setting.entries({updateView=function()end})[1].page.sections()
-    assert(#sections==7 and #sections[1].rows==4 and #sections[2].rows==3 and #sections[3].rows==2)
-    assert(#sections[4].rows==1 and #sections[5].rows==2)
-    assert(#desc.provides.home_widgets==3 and not package.loaded["moonflow_home.critter"])
-    local life=desc.provides.home_widgets[3]
-    assert(life.id=="ext.moonflow.life_journal" and not package.loaded["moonflow_home.life_restart"])
-    local card=require("moonflow_home.life_home"):new()
-    local size=card:heightRange()
-    local slot=card:build({}, {width=600,height=size.height})
-    assert(slot:getSize().h==size.height and not package.loaded["moonflow_home.life_restart"])
-    slot:free()
+    assert(#sections==6 and #sections[1].rows==4 and #sections[2].rows==3 and #sections[3].rows==2)
+    assert(#desc.provides.home_widgets==2 and not package.loaded["moonflow_home.critter"])
     assert(desc.provides.features.panel=="moonflow_home.copilot")
     local sheet=require("ui.themes.widgets.list");local new=sheet.new;local choice
     local row=require("ui.themes.widgets.row");local rowWidget=row.widget

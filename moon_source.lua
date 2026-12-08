@@ -2,7 +2,6 @@ local Engine=require("moonflow_engine")
 local _=require("moonflow_home.l10n")
 local function entries(desktop)
     Engine.install()
-    require("moonflow_home.life_kogames").attach()
     local function row(opts)return require("ui.themes.widgets.row").widget(opts)end
     local function toggle(key,title,subtitle)
         return function(width)return row{width=width,title=title,subtitle=subtitle,
@@ -39,12 +38,7 @@ local function entries(desktop)
                 selectRow("sidebar_style","侧栏底栏样式",styles),
                 toggle("sidebar_compact","紧凑布局","仅影响阅读侧栏，不改变桌面尺寸"),
             }},{title=_("彩屏状态栏"),rows=require("moonflow_home.statusbar").rows(Engine,desktop)},
-            {title=_("文字游戏"),rows={
-                function(width)return row{width=width,title=_("人生重开模拟器"),icon="sports_esports",
-                    subtitle=_("原版网页 · 浏览器或扫码"),callback=function()
-                        require("moonflow_home.life_restart").open()
-                    end}end,
-            }},{title="可选首页组件",rows={
+            {title="可选首页组件",rows={
                 function(width)return row{width=width,title=_("像素读书伴侣"),icon="pets",kind="nav",
                     subtitle=_("外观、发言字体、阅读目标与副驾驶"),
                     callback=function()require("moonflow_home.critter"):new():showSettings(desktop)end}end,
@@ -70,7 +64,6 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
     provides={source=false,home_widgets={
         home("critter","像素读书伴侣","pets","daily","moonflow_home.critter"),
         home("heatmap","阅读热力图 · SimpleUI","calendar_view_month","stats","moonflow_home.heatmap"),
-        home("life_journal","人生重开模拟器","sports_esports","daily","moonflow_home.life_home"),
     },features={setting={entries=entries},panel="moonflow_home.copilot",hooks={onReaderReady=function()
         if Engine.attachSidebar then Engine.attachSidebar()end
         require("moonflow_home.panel").attach(false)

@@ -25,32 +25,3 @@ check("statusbar-color-is-scoped-and-gray-follows-moon",function()
     package.loaded[name]=previous
     screen.isColorEnabled=previous_color
 end)
-
-check("life-restart-opens-browser-and-falls-back-to-qr",function()
-    local game=require("moonflow_home.life_restart")
-    local old_open,old_can=Device.openLink,Device.canOpenLink
-    local qr="ui.themes.widgets.qr"
-    local old_qr=package.loaded[qr]
-    local opened,shown,returned
-    package.loaded[qr]={new=function(_,opts)
-        shown=opts
-        return {show=function()end}
-    end}
-    Device.canOpenLink=function()return true end
-    Device.openLink=function(_,url)opened=url;return true end
-    local function leave()returned=true end
-    game.open(leave)
-    assert(opened==game.url and returned and not shown)
-    returned=nil
-    Device.openLink=function()return false end
-    game.open(leave)
-    assert(shown.text==game.url and not returned)
-    shown.close_callback()
-    assert(returned)
-    Device.canOpenLink=function()return false end
-    shown=nil
-    game.open()
-    assert(shown.title==game.title and not shown.close_callback)
-    Device.openLink,Device.canOpenLink=old_open,old_can
-    package.loaded[qr]=old_qr
-end)
