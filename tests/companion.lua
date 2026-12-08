@@ -438,3 +438,26 @@ check("compact-home-cards-keep-heatmap-and-companion-inside-their-slots",functio
         companion:destroy()
     end
 end)
+check("companion's default height fits narrow cards and centers content in taller custom slots",function()
+    local Cr=require("moonflow_home.critter")
+    local old=O.get("critter_scale")
+    O.set("critter_scale",100)
+    local home=Cr:new()
+    local h=home:heightRange(nil,{width=600}).height
+    assert(h==Theme.px(92) and home:heightRange(nil,{width=100}).height<h)
+    assert(home:heightRange(nil,{width=600,height=30}).height==30)
+    local Layout=require("desktop.pages.home.layout")
+    local range=home:heightRange(nil,{width=600})
+    local _,heights=Layout.allocate({range},h*2,0)
+    assert(heights[1]==h)
+    range.placement={height=h+40}
+    _,heights=Layout.allocate({range},h*2,0)
+    assert(heights[1]==h+40)
+    local extra=40
+    home:build({},{width=600,height=h+extra}):paintTo(Kit.canvas(),0,0)
+    assert(home.bubble.dimen.y==extra/2 and home.bubble.dimen.h==h)
+    assert(home.critter_rect.y+home.critter_rect.h==h+extra/2)
+    assert(home.bubble[1]:getSize().h>1)
+    home:destroy()
+    O.set("critter_scale",old)
+end)

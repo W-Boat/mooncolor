@@ -33,9 +33,9 @@ local function entries(desktop)
                 toggle("navbar_labels","显示文字","关闭后仅显示图标，长按查看名称","text_fields"),
                 selectRow("navbar_style","底栏样式",styles),
                 toggle("navbar_compact","紧凑布局","缩小底栏高度与图标，增加内容空间","density_small"),
-            }},{title="阅读侧栏底栏",rows={
+            }},{title="阅读侧栏与查询面板底栏",rows={
                 toggle("sidebar_labels","显示文字",nil,"text_fields"),
-                selectRow("sidebar_style","侧栏底栏样式",styles),
+                selectRow("sidebar_style","阅读底栏样式",styles),
                 toggle("sidebar_compact","紧凑布局",nil,"density_small"),
             }},
             {title="可选首页组件",rows={
@@ -48,6 +48,14 @@ local function entries(desktop)
                         local Heatmap=require("moonflow_home.heatmap")
                         Heatmap.settings(Heatmap.refreshVisible,desktop)
                     end}end,
+                function(width)
+                    local Lyrics=require("moonflow_home.lyrics")
+                    local address=Lyrics.config()
+                    return row{width=width,title="InkLyrics 歌词",icon="music_note",kind="nav",
+                        status=address~="" and address or "设置电脑地址",callback=function()
+                            Lyrics.settings(function()if desktop.settings_overlay then desktop.settings_overlay:updateView()end end)
+                        end}
+                end,
             }},
             {title=_("阅读扩展"),rows={
                 function(width)
@@ -101,7 +109,9 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
     provides={source=false,home_widgets={
         home("critter","像素读书伴侣","pets","daily","moonflow_home.critter"),
         home("heatmap","阅读热力图 · SimpleUI","calendar_view_month","stats","moonflow_home.heatmap"),
+        home("lyrics","正在播放 · InkLyrics","music_note","daily","moonflow_home.lyrics_widget"),
     },features={setting={entries=entries},panel="moonflow_home.copilot",hooks={onReaderReady=function()
         if Engine.attachSidebar then Engine.attachSidebar()end
+        if Engine.attachLookup then Engine.attachLookup()end
         require("moonflow_home.panel").attach(false)
     end}}}}

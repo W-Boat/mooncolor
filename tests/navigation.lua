@@ -99,6 +99,30 @@ check("sidebar-context-and-native-page-tabs",function()
     if Tabbar.plainHeight then assert(Tabbar.plainHeight()==plainHeight)end
     package.loaded["features.sidebar"]=old
 end)
+check("lookup tabs inherit reading style without restyling other modals",function()
+    local name="features.rare.lookup"
+    local old=package.loaded[name]
+    local lookup={}
+    function lookup:rebuild(native)
+        local bar=Tabbar.plain or Tabbar.widget
+        self.bar=bar{width=360,height=Theme.px(70),tabs={
+            {id="dict",text="词典",icon="dictionary"},{id="ai",text="AI",icon="auto_awesome"}},
+            active="dict",on_tab=function(id)self.selected=id end}
+        if native then error("broken query")end
+    end
+    package.loaded[name]=lookup
+    Engine.attachLookup()
+    lookup:rebuild()
+    assert(lookup.bar:getSize().h==Theme.px(40))
+    assert(#test_find(lookup.bar,function(w)return w.text=="词典"end)==0)
+    local taps=test_find(lookup.bar,function(w)return type(w.onTapThemeArea)=="function"end)
+    assert(#taps==2)
+    lookup.bar:paintTo(Kit.canvas(),0,0);taps[2]:onTapThemeArea(taps[2]);assert(lookup.selected=="ai")
+    assert(not pcall(lookup.rebuild,lookup,true) and Tabbar.height()==Theme.px(64))
+    Engine.set("sidebar_style","native");lookup:rebuild();assert(lookup.bar:getSize().h==Theme.px(70))
+    Engine.set("sidebar_style","dot")
+    package.loaded[name]=old
+end)
 check("official-theme-color-follows-without-patching-or-reloading",function()
     if not Theme.color then return end
     Kit.use("paper");Kit.color_enabled=true
@@ -132,7 +156,7 @@ check("settings-and-main-only-expose-requested-features",function()
     local color=desc.provides.features.setting.entries({updateView=function()end})[1].page.sections()
     assert(#color==6 and #color[3].rows==3)
     Device.hasColorScreen=hasColorScreen
-    assert(#desc.provides.home_widgets==2 and not package.loaded["moonflow_home.critter"])
+    assert(#desc.provides.home_widgets==3 and not package.loaded["moonflow_home.critter"] and not package.loaded["moonflow_home.lyrics"])
     assert(desc.provides.features.panel=="moonflow_home.copilot")
     local sheet=require("ui.themes.widgets.list");local new=sheet.new;local choice
     local row=require("ui.themes.widgets.row");local rowWidget=row.widget

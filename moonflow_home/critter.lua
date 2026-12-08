@@ -8,6 +8,7 @@ local Tap=require("ui.themes.widgets.tap")
 local O=require("moonflow_home.options")
 local Settings=require("moonflow_home.vendor.settings")
 local Facts=require("moonflow_home.facts")
+local HOME_HEIGHT, PANEL_HEIGHT, BASE_WIDTH=92,104,180
 local Companion=setmetatable({},{__index=function(_,key)return require("moonflow_home.companion")[key]end,
     __newindex=function(_,key,value)require("moonflow_home.companion")[key]=value end})
 local M=setmetatable({id="ext.moonflow.critter",label="像素读书伴侣",icon="pets",category="daily",
@@ -30,8 +31,16 @@ function M:scale()
     local gap=Theme.px(14)
     return scale*math.floor((w-3*gap)/2)/math.max(1,h-2*gap)
 end
-function M:heightRange()
-    return {height=Theme.px(104*self:scale()),min=Theme.px(52)}
+local function rowHeight(self)
+    return self.panel and PANEL_HEIGHT or HOME_HEIGHT
+end
+function M:heightRange(ctx, opts)
+    local scale=self:scale()
+    local width=opts and opts.width or ctx and ctx.width
+    if width then scale=math.min(scale,width/math.max(1,Theme.px(BASE_WIDTH)))end
+    local height=Theme.px(rowHeight(self)*scale)
+    if opts and opts.height then height=math.min(height,opts.height)end
+    return {height=math.max(1,height)}
 end
 function M:createWidget()
     Companion.live[self]=true
@@ -43,14 +52,16 @@ function M:createWidget()
     local phrase=Companion.phrase(f,false)or{text="我在这里，陪你读下一页。",mood="neutral"}
     self.phrase=phrase
     local w,h=self.opts.width,self.opts.height
-    local row_h=h
     -- Fit the requested scale to the slot, including short multi-column cards.
-    local scale=math.min(self:scale(),h/math.max(1,Theme.px(104)),w/math.max(1,Theme.px(180)))
+    local base_h=rowHeight(self)
+    local scale=math.min(self:scale(),h/math.max(1,Theme.px(base_h)),w/math.max(1,Theme.px(BASE_WIDTH)))
+    local row_h=math.max(1,math.min(h,Theme.px(base_h*scale)))
+    local row_top=math.max(0,math.floor((h-row_h)/2))
     local side=O.get(self.panel and "critter_panel_side"or "critter_side")
     local align=O.get(self.panel and "critter_panel_align"or "critter_align")
     local gap=Theme.px(6*scale);local bubble_gap=Theme.px(12*scale)
     local petw=math.max(1,math.floor(w*.38))
-    local sprite_h=math.max(1,math.min(row_h,Theme.px(104*scale)))
+    local sprite_h=row_h
     local Sprite=require("moonflow_home.sprite")
     local neutral=Sprite.widget(f.critter_id,"neutral",petw,sprite_h)
     local neutral_size=neutral:getSize()
@@ -111,20 +122,20 @@ function M:createWidget()
         local size=d.widget:getSize()
         local y=d.anchor=="ceiling"and 0 or(d.anchor=="wall"and math.floor((row_h-size.h)/2)or row_h-size.h)
         if not before then x=x+d.spacing end
-        stage:add(d.widget,x,y);x=x+size.w
+        stage:add(d.widget,x,row_top+y);x=x+size.w
         if before then x=x+d.spacing end
     end
     for i=#left,1,-1 do placeDecor(left[i],true)end
     local pet_position
     local function addPet()
         local px=x+math.floor((neutral_size.w-psize.w)/2)
-        pet_position={x=px,y=row_h-psize.h,w=psize.w,h=psize.h}
+        pet_position={x=px,y=row_top+row_h-psize.h,w=psize.w,h=psize.h}
         stage:add(pet,px,pet_position.y);x=x+neutral_size.w
     end
     local speech_x
     local function addBubble()
         speech_x=x
-        stage:add(bubble,x,math.floor((row_h-bubble:getSize().h)/2))
+        stage:add(bubble,x,row_top+math.floor((row_h-bubble:getSize().h)/2))
         x=x+speechw
     end
     if side=="left"then addPet();x=x+gap;addBubble()else addBubble();x=x+gap;addPet()end
@@ -144,7 +155,7 @@ function M:createWidget()
     local right_edge=math.max(pet_position.x+pet_position.w,speech_x+speechw)
     local hit=Geom:new{w=right_edge-left_edge,h=row_h}
     local function interactionRect()
-        hit.x,hit.y=tap.dimen.x+left_edge,tap.dimen.y
+        hit.x,hit.y=tap.dimen.x+left_edge,tap.dimen.y+row_top
         return hit
     end
     tap.ges_events.TapThemeArea[1]=GestureRange:new{ges="tap",range=interactionRect}

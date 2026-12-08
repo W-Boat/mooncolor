@@ -7,6 +7,7 @@ Moonflow 是 [月读](https://moon.ankio.net/) 的可选扩展，为 KOReader �
 - 感谢 **月读**和 **KOReader** 的作者与贡献者。Moonflow 依托 KOReader 的阅读环境，复用月读的首页组件、原生设置、阅读统计和 AI 接口。[月读](https://github.com/AnkioTomas/moon) · [KOReader](https://github.com/koreader/koreader)
 - 感谢 **SimpleUI** 的作者与贡献者。像素读书伴侣基于 SimpleUI 的 Tiny Critter，阅读热力图和部分底栏样式也沿用了该项目的设计与实现。[SimpleUI](https://github.com/doctorhetfield-cmd/simpleui.koplugin)
 - 感谢 **Bookends** 的作者与贡献者。Moonflow 的页眉页脚托管复用 Bookends 的设置、预设和绘制能力。[Bookends](https://github.com/AndyHazz/bookends.koplugin)
+- 感谢 **THE-XSX** 的文笺为正文强调样式提供灵感，也感谢 **InkLyrics** 提供可接入的电脑歌词服务。[文笺](https://github.com/THE-XSX/typefolio.koplugin) · [InkLyrics](https://github.com/THE-XSX/InkLyrics)
 
 ## 安装与更新
 
@@ -15,6 +16,14 @@ Moonflow 是 [月读](https://moon.ankio.net/) 的可选扩展，为 KOReader �
 3. 重启 KOReader，进入 **月读 → 设置 → Moonflow**。
 
 「版本与维护」里的「检查更新」复用月读的插件市场和安装确认流程。也可以从发布页手动下载安装包。
+
+## 首页歌词
+
+1. 在同一局域网的 Windows 或 macOS 电脑上启动 InkLyrics，开始播放音乐。
+2. 在 **月读 → 设置 → Moonflow → InkLyrics 歌词** 查找电脑，或填写其局域网 IPv4 地址。默认端口为 `18923`。
+3. 在 **月读首页 → 编辑 → 添加组件** 添加「正在播放 · InkLyrics」。卡片显示歌名、艺人、专辑、当前歌词及可用的译文。长按卡片可换电脑地址，点按可重连。
+
+卡片仅在可见时保持连接，每次显示内容有变化才局部刷新。歌词查询和媒体会话由 InkLyrics 电脑端提供。
 
 ## 像素读书伴侣
 
@@ -51,11 +60,12 @@ Moonflow 是 [月读](https://moon.ankio.net/) 的可选扩展，为 KOReader �
 | --- | --- |
 | **与书中角色对话** | 在 Moonflow 设置中启用后，从 X-Ray 人物详情、阅读快捷面板或伴侣的阅读副驾驶进入。支持闲聊、采访和手动指定角色。每次发送才调用月读 AI，上下文限于角色名称、别名和有限的已读材料。关闭窗口会取消正在生成的回复。 |
 | **正文样式** | 从 Moonflow 设置、阅读快捷面板或伴侣的阅读副驾驶管理预设。读按章书或 EPUB 时，可选中一段，点「AI 正文样式」，按需补充排版描述。确认预览后保存预设并在原位置重新打开书籍。生成和修改使用月读 AI，已保存的规则可以离线套用到其他书。原文随时可恢复。 |
+| **文字与排版** | 「书页对白」为独立引号对白加浅色衬底。「强调词样式」通过 KOReader 样式微调为原书已有的强调词加墨线、浅灰底或暖纸黄，也可从这里打开月读的排版混搭。 |
 | **Bookends 页眉页脚** | 安装并启用最新版 Bookends 后，打开书，从阅读快捷面板进入月读设置子页，管理位置、预设和进度条。托管开启且 Bookends 正在显示时，月读自己的阅读页眉页脚会暂停。关闭托管后恢复月读原栏。 |
 
 ## 底栏、状态栏与热力图
 
-- **底栏**。桌面与阅读侧栏可分别选择月读原样式、胶囊、底部短线、圆角色块、顶部指示线、圆点、SimpleUI 通栏线或悬浮圆角。支持隐藏文字和紧凑布局。
+- **底栏**。桌面与阅读侧栏可分别选择月读原样式、胶囊、底部短线、圆角色块、顶部指示线、圆点、SimpleUI 通栏线或悬浮圆角。正文查询面板跟随阅读侧栏设置。支持隐藏文字和紧凑布局。
 - **状态栏**。黑白屏和彩屏都可调整背景圆角。彩屏设备还可选择背景、文字和图标颜色，支持预设、HEX 色值及对比度保护。
 - **阅读热力图**。从首页编辑器添加，可选日历方格、星期 × 时段或小时柱图。点按查看全屏历史，长按设置周数、方格大小和图例。数字选项使用月读的加减选择器。
 

@@ -1,6 +1,16 @@
 local Options = require("moonflow_home.options")
 local M = {}
 
+local function channels(value)
+    if value <= 255 then return value, value, value end
+    return math.floor(value / 65536), math.floor(value / 256) % 256, value % 256
+end
+
+local function brightness(value)
+    local r, g, b = channels(value)
+    return .2126 * r + .7152 * g + .0722 * b
+end
+
 local function palette(BB, Theme, style)
     if style == "white" then
         return {
@@ -11,30 +21,33 @@ local function palette(BB, Theme, style)
         }
     end
 
-    local theme = Theme.current()
-    local c = theme.color
-    local accent = c.accent
+    local c = Theme.current().color
+    local page, accent = c.page, c.accent
     local device = require("device")
     local screen = device.screen
     if (device.hasColorScreen and not device:hasColorScreen())
         or (screen.isColorEnabled and not screen:isColorEnabled()) then
-        accent = c.ink
+        page, accent = math.floor(brightness(page) + .5), math.floor(brightness(c.ink) + .5)
     end
     local colored = accent > 255
-    local tint = function(amount) return Theme.color(Theme.mix(c.page, accent, amount)) end
-    local primary = theme.button and theme.button.primary
-    local ink = Theme.color(c.ink)
+    local dark = brightness(page) < 128
+    local pr, pg, pb = channels(page)
+    local ar, ag, ab = channels(accent)
+    local function tint(amount)
+        local function mix(base, target)
+            return math.floor(base + (target - base) * amount + .5)
+        end
+        local r, g, b = mix(pr, ar), mix(pg, ag), mix(pb, ab)
+        if r == g and g == b then return BB.Color8(r) end
+        return BB.ColorRGB32(r, g, b, 255)
+    end
+    local ink = BB.Color8(dark and 245 or 28)
+    local focus = tint(colored and .28 or .24)
     return {
-        strip = tint(colored and .14 or .03),
-        panel = tint(colored and .24 or .10),
-        key = tint(colored and .08 or .01),
-        modifier = tint(colored and .32 or .16),
-        active = colored and Theme.color(accent) or tint(.25),
-        active_ink = colored and Theme.color(primary and primary.ink or 255) or ink,
-        ink = ink, muted = Theme.color(c.muted), outline = BB.Color8(160),
-        focus = colored and Theme.color(accent) or ink,
-        focus_ink = colored and Theme.color(primary and primary.ink or 255) or Theme.color(c.page),
-        arrow = colored and Theme.color(accent) or ink,
+        strip = tint(.05), panel = tint(.16), key = tint(.04), modifier = tint(.22),
+        active = tint(.38), active_ink = ink,
+        ink = ink, muted = BB.Color8(dark and 196 or 85), outline = BB.Color8(dark and 115 or 184),
+        focus = focus, focus_ink = ink, arrow = ink,
     }
 end
 
@@ -52,6 +65,8 @@ local function drawArrow(BB, bb, x, y, size, direction, color)
 end
 
 local function styleStrip(strip, colors, BB, Theme, Geometry)
+    local hint_min_width = Theme.px(72)
+    local themed = strip.moonflow_style == "theme"
     local nativeFree = strip.free
     if nativeFree then
         function strip:free()
@@ -76,7 +91,7 @@ local function styleStrip(strip, colors, BB, Theme, Geometry)
             if focused and cell.w > 0 then
                 local round = not BB.isColor8(colors.focus) and bb.paintRoundedRectRGB32 or bb.paintRoundedRect
                 local h = math.max(1, dimen.h - 4)
-                if round then
+                if not themed and round then
                     round(bb, cx, y + 2, cell.w, h, colors.focus, math.floor(math.min(6, h / 2, cell.w / 2)))
                 else
                     drawRect(BB, bb, cx, y + 2, cell.w, h, colors.focus)
@@ -84,9 +99,16 @@ local function styleStrip(strip, colors, BB, Theme, Geometry)
             end
             if (index == 1 or index == #self.cells) and cell.callback and cell.w >= 4 then
                 local color = focused and colors.focus_ink or colors.arrow
-                drawArrow(BB, bb, cx + math.floor(cell.w / 2), y + math.floor(dimen.h / 2),
-                    math.max(1, math.min(6, math.floor(cell.w / 5), math.floor(dimen.h / 5))),
-                    index == 1 and -1 or 1, color)
+                if themed and cell.tw then
+                    local size = cell.tw:getSize()
+                    cell.tw.fgcolor = focused and colors.focus_ink or colors.ink
+                    cell.tw:paintTo(bb, cx + math.floor((cell.w - size.w) / 2),
+                        y + math.floor((dimen.h - size.h) / 2))
+                else
+                    drawArrow(BB, bb, cx + math.floor(cell.w / 2), y + math.floor(dimen.h / 2),
+                        math.max(1, math.min(6, math.floor(cell.w / 5), math.floor(dimen.h / 5))),
+                        index == 1 and -1 or 1, color)
+                end
             elseif index > 1 and index < #self.cells and cell.tw and cell.w > 0 then
                 hasCandidate = true
                 local size = cell.tw:getSize()
@@ -95,7 +117,7 @@ local function styleStrip(strip, colors, BB, Theme, Geometry)
             end
             cx = cx + cell.w + self.gap
         end
-        if not hasCandidate and dimen.w >= Theme.px(72) then
+        if not hasCandidate and dimen.w >= hint_min_width then
             if not self.moonflow_hint then
                 self.moonflow_hint = require("ui/widget/textwidget"):new{
                     text = require("moonflow_home.l10n")("开始输入"),
@@ -143,9 +165,12 @@ end
 
 local function styleKeys(keyboard, strip, root, BB, Theme)
     local colors = strip.moonflow_colors
+    local themed = strip.moonflow_style == "theme"
     root.background = colors.panel
     root.color = colors.outline
     local faces = {}
+    local rounding = themed and 0 or Theme.px(4)
+    local inset = Theme.px(6)
     local lightGray = BB.COLOR_LIGHT_GRAY
     local colorType = type(lightGray)
     for _, row in ipairs(keyboard.layout or {}) do
@@ -158,9 +183,14 @@ local function styleKeys(keyboard, strip, root, BB, Theme)
                 frame.background = active and colors.active or modifier and colors.modifier or colors.key
                 frame.color = colors.outline
                 local border = frame.bordersize or 0
-                frame.radius = math.max(0, math.min(Theme.px(4),
+                frame.radius = math.max(0, math.min(rounding,
                     math.floor(math.min(key.width, key.height) / 2) - border))
-                styleLabels(frame[1], key.width - 2 * border - Theme.px(6), faces, Theme,
+                if themed then
+                    -- KOReader's flash forces two synchronous paints and waits
+                    -- for the display before invoking the key callback.
+                    key.flash_keyboard = false
+                end
+                styleLabels(frame[1], key.width - 2 * border - inset, faces, Theme,
                     active and colors.active_ink or colors.ink, colors.muted, false)
             end
         end
@@ -179,9 +209,12 @@ function M.install(assign)
         local style = Options.get("ime_clean_style")
         if style == "native" then return strip end
         local face = opts.face
-        if face and face.orig_size then
+        -- Preserve Moon's candidate font and its native measurement path while
+        -- typing. The themed face is still used on key labels and the empty hint.
+        if style == "white" and face and face.orig_size then
             strip.face = Theme.face("cfont", face.orig_size * 100 / Theme.scale()) or face
         end
+        strip.moonflow_style = style
         strip.moonflow_colors = palette(BB, Theme, style)
         styleStrip(strip, strip.moonflow_colors, BB, Theme, Geometry)
         return strip

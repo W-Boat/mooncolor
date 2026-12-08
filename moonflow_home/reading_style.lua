@@ -7,6 +7,7 @@ local presets={
     {id="marked",title="网文卡片",summary="系统、任务、聊天和作者附言",sample="【系统提示】获得一枚铜钥匙。\n【聊天】阿青：我在楼下。"},
     {id="quotes",title="对白与卡片",summary="独立引号对白及显式网文标记",sample="“雨停了，我们走吧。”\n【任务】寻找北门。"},
     {id="dialogue",title="对白与聊天",summary="聊天标记或独立引号对白",sample="【聊天】阿青：我在楼下。\n「你听见了吗？」"},
+    {id="spoken",title="书页对白",summary="独立成段的引号对白，使用细线与浅色衬底",sample="“我们走吧。”\n窗外的风停了。\n「等我一下。」"},
     {id="system",title="系统与任务",summary="系统通知、属性与任务提示",sample="〖叮！获得铜钥匙〗\n【属性面板】体力：12"},
     {id="notes",title="附言与弹幕",summary="作者附言、论坛楼层和弹幕",sample="【作者有话说】明天见。\n【论坛】三楼：我也注意到了。"},
 }
@@ -25,6 +26,7 @@ local css={
     note="border-top: 1px solid #777; color: #202020; background-color: #f5f5f5; padding: 0.3em 0.45em; text-indent: 0;",
     dialogue="border: 1px solid #777; color: #171717; background-color: #f5f5f5; padding: 0.3em 0.45em; text-indent: 0;",
     quote="border-left: 1px solid #777; padding-left: 0.6em; text-indent: 0;",
+    spoken="border-left: 1px solid #73798a; background-color: #eef1f4; color: #1e2630; padding: 0.24em 0.6em; text-indent: 0;",
 }
 local function toast(text)
     require("ui.themes.widgets.toast"):new{text=text}:show()
@@ -72,6 +74,7 @@ function M.classify(line,mode,anchor)
     end
     local value=line:match("^%s*(.-)%s*$")
     value=value:gsub("^　","")
+    if mode=="spoken" and quotation(value) then return "spoken" end
     for _,format in ipairs(formats)do
         if value:sub(1,#format[1])==format[1]then
             local kind=format[2]
@@ -120,7 +123,8 @@ local function withStyle(open,style)
 end
 function M.transform(html,mode,anchor)
     local custom=type(mode)=="table" and mode or Custom.get(mode)
-    local decode=custom and require("utils.text").xmlDecode
+    local rich=custom or mode=="spoken"
+    local decode=rich and require("utils.text").xmlDecode
     local body_a,body_b=html:find("<[bB][oO][dD][yY]%f[%s>][^>]*>")
     if not body_a then return html,0 end
     local end_a
@@ -152,7 +156,7 @@ function M.transform(html,mode,anchor)
         else
             local start,last,open,line,close=html:find("^(<[pP]%f[%s>][^<>]*>)([^<>]+)(</[pP]%s*>)",lt)
             local content=line
-            local block=custom and blocks[tag]
+            local block=rich and blocks[tag]
             if block and not start then
                 local _,opening,actual=html:find("^(<"..block.."%f[%s>][^<>]*>)",lt)
                 local finish,closed
@@ -169,10 +173,10 @@ function M.transform(html,mode,anchor)
             end
             if open then
                 local attrs=open:gsub('"[^"]*"',""):gsub("'[^']*'","")
-                if attrs:find([=[["']]=]) or (not custom and attrs:lower():match("%sstyle%s*=")) then start=nil end
+                if attrs:find([=[["']]=]) or (not rich and attrs:lower():match("%sstyle%s*=")) then start=nil end
             end
             if start==lt then
-                local kind=M.classify(custom and decode(content) or line,custom or mode,anchor)
+                local kind=M.classify(rich and decode(content) or line,custom or mode,anchor)
                 chunks[#chunks+1]=html:sub(pos,lt-1)
                 if kind then
                     local style=custom and custom.css or css[kind]
@@ -614,7 +618,19 @@ function M.open(ui,desktop)
         end else restore[1]=function(width)
             return Row.widget{width=width,title="按章书和 EPUB 支持应用正文样式",icon="menu_book",chevron=false}
         end end
-        return {{title="本书",rows=restore},{title="内置预设",rows=presetRows(presets)},{title="自定义预设",rows=custom}}
+        local sections={{title="本书",rows=restore},{title="内置预设",rows=presetRows(presets)},{title="自定义预设",rows=custom}}
+        local rows={function(width)
+            return require("moonflow_home.emphasis").row(ui,width,function()
+                if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+            end)
+        end}
+        local ok,typeset=pcall(require,"features.typeset")
+        if ok and type(typeset.show)=="function"then rows[#rows+1]=function(width)
+            return Row.widget{width=width,title="月读排版",icon="format_line_spacing",kind="nav",
+                subtitle="段落、首字下沉、章节标题与引用",callback=typeset.show}
+        end end
+        sections[#sections+1]={title="文字与排版",rows=rows}
+        return sections
     end})
 end
 return M

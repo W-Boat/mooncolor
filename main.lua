@@ -30,6 +30,7 @@ function Moonflow:onReaderReady()
     local Engine=require("moonflow_engine")
     if not Engine.install()then return end
     if Engine.attachSidebar then Engine.attachSidebar()end
+    if Engine.attachLookup then Engine.attachLookup()end
     require("moonflow_home.panel").attach(false)
     require("moonflow_home.session").open(self.ui)
     if require("moonflow_home.options").get("bookends_managed")then

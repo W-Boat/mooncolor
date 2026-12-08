@@ -132,7 +132,7 @@ check("IME appearance is confined to Moon candidate strip and keeps original cel
     O.set("ime_clean_style","native")
     package.loaded[name]=previous
 end)
-check("native preset manager opens from desktop with five usable preset previews",function()
+check("native preset manager opens from desktop with six usable preset previews",function()
     local overlayName="desktop.pages.setting.overlay"
     local oldOverlay=package.loaded[overlayName]
     local Row=require("ui.themes.widgets.row")
@@ -144,7 +144,7 @@ check("native preset manager opens from desktop with five usable preset previews
     Style.preview=function(_,mode,sample)preview=mode;assert(Style.classify(sample:match("[^\n]+"),mode))end
     Style.open(nil,{})
     local sections=page.sections()
-    assert(page.title=="正文样式"and #sections[2].rows==5)
+    assert(page.title=="正文样式"and #sections[2].rows==6)
     for _,row in ipairs(sections[2].rows)do
         row(600).callback()
         page.sections()[1].rows[1](600).callback()
@@ -152,6 +152,22 @@ check("native preset manager opens from desktop with five usable preset previews
     end
     Style.preview,Row.widget=oldPreview,oldWidget
     package.loaded[overlayName]=oldOverlay
+end)
+check("independent dialogue preset and book-only emphasis preserve unrelated styling",function()
+    local input='<html><body><p>她说：“你好。”</p><p>“我们走吧。”</p><p>【系统】附近有人。</p></body></html>'
+    local styled,count=Style.transform(input,"spoken")
+    assert(count==1 and styled:find('#eef1f4',1,true) and styled:gsub(' style="[^"]+"','')==input)
+    local writes,applies,flushed={},0,0
+    local base='body { line-height: 1.5; }'
+    local ui={rolling={},document={},styletweak={enabled=true,book_style_tweak=base,book_style_tweak_enabled=true,
+        updateCssText=function(_,apply)assert(apply);applies=applies+1 end},
+        doc_settings={saveSetting=function(_,key,value)writes[key]=value end,flush=function()flushed=flushed+1 end}}
+    local emphasis=require("moonflow_home.emphasis")
+    assert(emphasis.set(ui,"amber") and not emphasis.set(ui,"amber"))
+    assert(writes.book_style_tweak:find('p em',1,true) and writes.book_style_tweak:find(base,1,true))
+    assert(emphasis.set(ui,"underline") and not writes.book_style_tweak:find("#f0e6c9",1,true))
+    assert(emphasis.set(ui,"off") and writes.book_style_tweak==base and writes.book_style_tweak_enabled)
+    assert(applies==3 and flushed==3)
 end)
 check("AI preset validation, revision, literal matching and saved reuse", function()
     local Custom=require("moonflow_home.style_presets")
@@ -302,8 +318,8 @@ check("Moon IME themes style actual letter keys without touching native keyboard
         local letter={text="a",face=originalFace,free=function(self)self.remeasured=true end}
         local icon={text="",face=originalFace,free=function()error("reshaped symbol font")end}
         self.letter,self.iconLabel=letter,icon
-        self.key={keyboard=self,key="a",width=25,height=36,{background=255,{letter}}}
-        self.shift={keyboard=self,key="shift",width=28,height=36,{background=Color(204),{icon}}}
+        self.key={keyboard=self,key="a",width=25,height=36,flash_keyboard=true,{background=255,{letter}}}
+        self.shift={keyboard=self,key="shift",width=28,height=36,flash_keyboard=true,{background=Color(204),{icon}}}
         self.strip=moon and Strip:new{face=originalFace,dimen={w=250,h=30},gap=1,cells={}} or {}
         local panel={background=255,{{self.strip}}}
         self[1]={panel}
@@ -324,19 +340,39 @@ check("Moon IME themes style actual letter keys without touching native keyboard
     kb:initLayer(true)
     assert(kb.letter.face==themedFace and kb.letter.remeasured)
     assert(kb.iconLabel.face==originalFace)
-    assert(kb.key[1].background>255 and kb.shift[1].background==0x304F87)
-    assert(kb[1][1].background>255 and kb.key[1].radius>0)
+    assert(kb.key[1].background==0xF7F8FA and kb.shift[1].background==0xB0BCD1)
+    assert(kb.letter.fgcolor==28 and kb.iconLabel.fgcolor==28)
+    assert(kb[1][1].background>255 and kb.key[1].radius==0 and kb.shift[1].radius==0)
+    assert(not kb.key.flash_keyboard and not kb.shift.flash_keyboard and kb.strip.face==originalFace)
     local bb=Kit.canvas()
     kb.strip:paintTo(bb,0,0)
     assert(kb.strip.moonflow_hint and bb.ops[1].rgb)
+    local arrow,word=0,0
+    local function label(paint)
+        return {getSize=function()return {w=8,h=12}end,paintTo=paint}
+    end
+    kb.strip.cells={{w=20,role="prev",callback=function()end,tw=label(function()arrow=arrow+1 end)},
+        {w=60,role=1,tw=label(function()word=word+1 end)},{w=20}}
+    kb.strip.focus_role="prev"
+    local fills=0
+    kb.strip:paintTo({paintRectRGB32=function()fills=fills+1 end,
+        paintRoundedRectRGB32=function()error("rounded candidate paint")end},0,0)
+    assert(arrow==1 and word==1 and fills==2)
+    local day=Theme.current
+    Theme.current=function()
+        return setmetatable({color={page=22,ink=255,muted=170,accent=0x87A8CE}},{__index=day()})
+    end
+    kb:initLayer(true)
+    assert(kb.letter.fgcolor==245 and kb.key[1].background==0x1B1C1D)
+    Theme.current=day
     Device.screen.isColorEnabled=function()return false end
     kb:initLayer(true)
     assert(BB.isColor8(kb.key[1].background) and BB.isColor8(kb[1][1].background))
     kb:initLayer(false)
-    assert(kb.key[1].background==255 and kb.letter.face==originalFace)
+    assert(kb.key[1].background==255 and kb.letter.face==originalFace and kb.key.flash_keyboard)
     O.set("ime_clean_style","native")
     kb:initLayer(true)
-    assert(kb.strip.paintTo==Strip.paintTo and kb.letter.face==originalFace)
+    assert(kb.strip.paintTo==Strip.paintTo and kb.letter.face==originalFace and kb.key.flash_keyboard)
     O.set("ime_clean_style",oldStyle)
     Device.hasColorScreen,Device.screen.isColorEnabled=oldColor,oldColorEnabled
     Theme.current,Theme.face=oldTheme,oldFace

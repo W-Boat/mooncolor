@@ -283,7 +283,7 @@ check("real-moon-registry-accepts-lazy-home-classes-and-guards-lifecycle",functi
         package.loaded[path]={id=name}
     end
     local registry=require("desktop.pages.home.registry")
-    for _,id in ipairs{"ext.moonflow.critter","ext.moonflow.heatmap"}do
+    for _,id in ipairs{"ext.moonflow.critter","ext.moonflow.heatmap","ext.moonflow.lyrics"}do
         local class=registry.find(id);assert(class and type(class.new)=="function")
         local c=class:new();c:build({source={id="local"},desktop={}},{width=600,height=220})
         c:activate();c.slot:paintTo(Kit.canvas(),0,0);c:onEvent("stats_changed");c:deactivate();c:destroy()

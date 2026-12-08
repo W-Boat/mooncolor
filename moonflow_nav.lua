@@ -18,36 +18,48 @@ function Nav.install(Engine,assign)
     local nativePlainHeight=Tabbar.plainHeight
     assert(type(height)=="function"and type(widget)=="function","月读底栏接口不兼容")
     local context="navbar"
+    local function readingBar()
+        return context=="sidebar" or context=="lookup"
+    end
     local function options()
         local c=Engine.config()
-        return c[context.."_labels"],c[context.."_style"],c[context.."_compact"]
+        local prefix=readingBar() and "sidebar" or "navbar"
+        return c[prefix.."_labels"],c[prefix.."_style"],c[prefix.."_compact"]
     end
     local function barHeight()
         local labels,style,compact=options()
         if style=="native"then
-            return context=="sidebar"and nativePlainHeight and nativePlainHeight()or height()
+            return readingBar()and nativePlainHeight and nativePlainHeight()or height()
         end
         return Theme.px(labels and(compact and 56 or 64)or(compact and 40 or 48))
     end
-    -- Only already-loaded sidebar instances; no private upvalue inspection.
     local wrapped=setmetatable({},{__mode="k"})
-    Engine.attachSidebar=function()
-        local sidebar=package.loaded["features.sidebar"]
-        if type(sidebar)~="table"or type(sidebar.render)~="function"or wrapped[sidebar]then return end
-        local render=sidebar.render
-        assign(sidebar,"render",function(self,...)
+    local function scope(target,method,kind)
+        if type(target)~="table"or type(target[method])~="function"or wrapped[target]then return end
+        local render=target[method]
+        assign(target,method,function(self,...)
             if not Engine.config().enabled then return render(self,...)end
-            local previous=context;context="sidebar"
+            local previous=context;context=kind
             local result={pcall(render,self,...)};context=previous
             if not result[1]then error(result[2],0)end
             return unpack(result,2)
         end)
-        wrapped[sidebar]=true
+        wrapped[target]=true
+    end
+    Engine.attachSidebar=function()
+        scope(package.loaded["features.sidebar"],"render","sidebar")
+    end
+    local lookupChecked=false
+    Engine.attachLookup=function()
+        if lookupChecked then return end
+        lookupChecked=true
+        local ok,lookup=pcall(require,"features.rare.lookup")
+        if ok then scope(lookup,"rebuild","lookup")end
     end
     Engine.attachSidebar()
     local function build(opts)
         local t=Theme.current()
-        local total_h=opts.height or barHeight()
+        local total_h=(context~="lookup" and opts.height) or barHeight()
         local rule=math.max(1,Theme.px(t.row.divider))
         local show_labels,style,compact=options()
         local inset=style=="floating"and math.min(Theme.px(12),math.floor(opts.width/10))or 0
@@ -140,17 +152,16 @@ function Nav.install(Engine,assign)
         if not Engine.installed or not Engine.config().enabled or style=="native"or #opts.tabs==0 then return widget(opts)end
         return build(opts)
     end)
-    -- New Moon versions route page-local tabs through plain/plainHeight. Leave
-    -- them native everywhere except the explicitly configured reading sidebar.
+    -- Moon uses plain tabs for reading overlays and other nested page controls.
     local plain,plainHeight=Tabbar.plain,Tabbar.plainHeight
     if type(plain)=="function"and type(plainHeight)=="function"then
         assign(Tabbar,"plainHeight",function()
-            if context=="sidebar"and Engine.installed and Engine.config().enabled then return barHeight()end
+            if readingBar()and Engine.installed and Engine.config().enabled then return barHeight()end
             return plainHeight()
         end)
         assign(Tabbar,"plain",function(opts)
             local _,style=options()
-            if context=="sidebar"and Engine.installed and Engine.config().enabled and style~="native"and #opts.tabs>0 then return build(opts)end
+            if readingBar()and Engine.installed and Engine.config().enabled and style~="native"and #opts.tabs>0 then return build(opts)end
             return plain(opts)
         end)
     end
