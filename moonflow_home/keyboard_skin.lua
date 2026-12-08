@@ -4,7 +4,7 @@ local ID="ext.moonflow"
 local SETTING="keyboard_skin_v2"
 -- The alpha keys use native grayscale fills. The panel and function keys carry the accent.
 local themes={
-    {id="steel_blue",label="雪线蓝",panel=0xD5E0E7,modifier=0xB6CAD7,active=0x9EBACC,key=250},
+    {id="steel_blue",label="雪线蓝（纯色）",panel=0xD5E0E7,modifier=0xB6CAD7,active=0x9EBACC,key=250},
     {id="paper",label="纸白",panel=0xE4E4E4,modifier=0xD5D5D5,active=0xBBBBBB,key=255,gray=true},
     {id="pine",label="松绿",panel=0xDCE6DE,modifier=0xBFD3C6,active=0xA7C4B2,key=249},
     {id="sand",label="暖砂",panel=0xEBE4D8,modifier=0xDACDB7,active=0xCDB996,key=250},
@@ -17,13 +17,22 @@ local function settings()
     return require("utils.settings").getSource(ID)
 end
 
+local imported
+local function selected(id)
+    if type(id)=="string" and id:match("^kbskin_")then
+        imported=imported or require("moonflow_home.kbskin_assets").catalog()
+        return imported[id]
+    end
+    return palette[id]
+end
+
 local function colorize(BB,value,rgb)
     local r,g,b=math.floor(value/65536),math.floor(value/256)%256,value%256
     if rgb then return BB.ColorRGB32(r,g,b,255)end
     return BB.Color8(math.floor((299*r+587*g+114*b)/1000))
 end
 
-local function apply(kb,theme)
+local function apply(kb,theme,saved)
     local frame=kb[1] and kb[1][1]
     if not frame or not frame.getSize or not kb.layout then return end
     local BB=require("ffi/blitbuffer")
@@ -35,6 +44,11 @@ local function apply(kb,theme)
     frame.background=colorize(BB,theme.panel,rgb)
     -- Blend the native frame edge into the panel without changing its layout insets.
     frame.color=rgb and colorize(BB,theme.panel,false) or frame.background
+    local art=theme.path and require("moonflow_home.kbskin_assets")
+    local fg=theme.fg and colorize(BB,theme.fg,rgb)
+    local mod_fg=theme.mod_fg and colorize(BB,theme.mod_fg,rgb)
+    if art and saved.keyboard_skin_strip==true then art.decorateStrip(kb,frame,theme)end
+    if art and saved.keyboard_skin_texture~=false then art.backdrop(frame,theme)end
     for index,row in ipairs(kb.layout)do
         local layout=kb.KEYS and kb.KEYS[index]
         if not (layout and layout._ime_bar)then
@@ -43,13 +57,17 @@ local function apply(kb,theme)
                 if key.keyboard==kb and face and face.background then
                     local special=key.icon or key.key==" " or key.key=="\n"
                         or (key.label and key.label~=key.key and not key.key_chars)
-                    if face.background==BB.COLOR_LIGHT_GRAY then
+                    local selected_key=face.background==BB.COLOR_LIGHT_GRAY
+                    if selected_key then
                         face.background=active
                     else
                         face.background=special and modifier or keycap
                     end
                     -- Native tap calls yieldToEPDC before delivering the character when flashing.
                     key.flash_keyboard=false
+                    if art and not selected_key then
+                        art.keycap(key,theme,special,saved.keyboard_skin_stickers==true,special and mod_fg or fg)
+                    end
                 end
             end
         end
@@ -57,17 +75,21 @@ local function apply(kb,theme)
 end
 
 function M.install()
-    if not palette[settings()[SETTING]] or M.installed then return true end
+    if not selected(settings()[SETTING]) or M.installed then return true end
     local ok,keyboard=pcall(require,"ui/widget/virtualkeyboard")
     if not ok or type(keyboard.addKeys)~="function" then return false end
-    local add=keyboard.addKeys
-    function keyboard:addKeys(...)
-        local result=add(self,...)
-        local theme=palette[settings()[SETTING]]
+    -- Moon replaces the candidate row inside addKeys, using the original tree.
+    -- Styling after initLayer returns lets every addKeys wrapper finish first.
+    local method=type(keyboard.initLayer)=="function" and "initLayer" or "addKeys"
+    local build=keyboard[method]
+    keyboard[method]=function(self,...)
+        local result=build(self,...)
+        local saved=settings()
+        local theme=selected(saved[SETTING])
         local kbskin_active=keyboard._kbskin_hooked and G_reader_settings
             and G_reader_settings:isTrue("kbskin_enabled")
         if theme and not kbskin_active then
-            local styled,err=pcall(apply,self,theme)
+            local styled,err=pcall(apply,self,theme,saved)
             if not styled then require("logger").warn("moonflow keyboard skin",err)end
         end
         return result
@@ -79,12 +101,8 @@ end
 function M.rows()
     local Row=require("ui.themes.widgets.row")
     local _=require("moonflow_home.l10n")
-    local items={{text=_("原生键盘"),value="native"}}
-    for _idx,theme in ipairs(themes)do items[#items+1]={text=_(theme.label),value=theme.id}end
-    local current=settings()[SETTING]
-    if not palette[current]then current="native"end
     local function choose(value)
-        if value~="native"and not palette[value]then return end
+        if value~="native"and not selected(value)then return end
         if settings()[SETTING]==value then return end
         settings()[SETTING]=value
         require("utils.settings").saveSource(ID)
@@ -94,9 +112,18 @@ function M.rows()
     end
     return {
         function(width)
+            imported=require("moonflow_home.kbskin_assets").catalog()
+            local items={{text=_("原生键盘"),value="native"}}
+            for _,theme in ipairs(themes)do items[#items+1]={text=_(theme.label),value=theme.id}end
+            local extra={}
+            for id,theme in pairs(imported)do extra[#extra+1]={text=theme.label,value=id}end
+            table.sort(extra,function(a,b)return a.text==b.text and a.value<b.value or a.text<b.text end)
+            for _,item in ipairs(extra)do items[#items+1]=item end
+            local current=settings()[SETTING]
+            if not selected(current)then current="native"end
             local opts={width=width,title=_("键盘皮肤"),items=items,current=current,on_select=choose}
             if Row.choice then return Row.choice(opts)end
-            opts.status=palette[current]and _(palette[current].label)or items[1].text
+            opts.status=selected(current) and _(selected(current).label) or items[1].text
             opts.callback=function()require("ui.themes.widgets.list"):new{
                 title=opts.title,items=items,current=current,on_select=choose,centered=true,
             }:show()end
@@ -106,6 +133,29 @@ function M.rows()
             return Row.widget{width=width,title=_("试用键盘"),icon="keyboard",callback=function()
                 require("ui.themes.widgets.input"):new{title=_("试用键盘"),
                     fields={{label=_("随便输入几个字"),text=""}},callback=function()end}:show()
+            end}
+        end,
+        function(width)
+            if not next(imported or {})then
+                return Row.note(width,_("将键盘素材包解压到 .moon/moonflow 后，重新打开此设置。"))
+            end
+            return Row.widget{width=width,title=_("kbskin 素材选项"),callback=function()
+                local saved=settings()
+                local items={}
+                for _,entry in ipairs{
+                    {"keyboard_skin_texture","键盘底纹",true},
+                    {"keyboard_skin_strip","顶部装饰栏",false},
+                    {"keyboard_skin_stickers","功能键贴纸",false},
+                }do
+                    local key,label,default=entry[1],entry[2],entry[3]
+                    local enabled=saved[key]
+                    if enabled==nil then enabled=default end
+                    items[#items+1]={text=_(label)..(enabled and _("（已开）") or _("（已关）")),callback=function()
+                        saved[key]=not enabled
+                        require("utils.settings").saveSource(ID)
+                    end}
+                end
+                require("ui.themes.widgets.sheet"):new{title=_("素材作者：小红书 @番茄大王"),items=items}:show()
             end}
         end,
     }

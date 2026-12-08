@@ -3,6 +3,13 @@
 moonflow is distributed under GPL-3.0-or-later. The complete GPLv3 license is
 included in LICENSE. No SimpleUI installation is needed.
 
+## Optional kbskin bitmap import
+
+kbskin v2.1.0 credits 小红书 @番茄大王. Moonflow's importer reads PNG
+assets and a plain-text catalog prepared from a reader-provided archive.
+Moonflow's distribution contains its own importer and renderer. The kbskin
+code, dictionary and original bitmaps are supplied locally by the reader.
+
 ## SimpleUI / Tiny Critter
 
 Upstream: https://github.com/doctorhetfield-cmd/simpleui.koplugin

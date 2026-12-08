@@ -74,3 +74,64 @@ check("skin-is-opt-in-and-keeps-keyboard-actions-and-candidate-strip",function()
     screen.isColorEnabled=isColorEnabled
     BB.COLOR_LIGHT_GRAY=lightGray
 end)
+
+check("bitmap-skin-applies-after-candidate-install-without-decoding-images",function()
+    local name="ui/widget/virtualkeyboard"
+    local original_vk=package.loaded[name]
+    local original_image=package.loaded["ui/widget/imagewidget"]
+    local original_widget=package.loaded["ui/widget/widget"]
+    local Assets=require("moonflow_home.kbskin_assets")
+    local original_catalog=Assets.catalog
+    local theme={panel=0xDDDDDD,modifier=0xBBBBBB,active=0xAAAAAA,key=250,gray=true,
+        path="/skins/fixture/",stickers={},files={bg="bg.png",key_2_2="key.png",strip="strip.png"}}
+    Assets.catalog=function()return {kbskin_fixture=theme}end
+    local constructed=0
+    local Stub={}
+    function Stub:extend()
+        local cls={}
+        function cls:new(opts)return setmetatable(opts,{__index=self})end
+        return cls
+    end
+    package.loaded["ui/widget/widget"]=Stub
+    package.loaded["ui/widget/imagewidget"]={new=function(_,opts)
+        constructed=constructed+1
+        assert(opts.file_do_cache)
+        return {paintTo=function()end,free=function()end}
+    end}
+    local VK={}
+    function VK:initLayer()
+        self:addKeys()
+        assert(self.frame[1]==self.center and self.cap[1]==self.label)
+        self.layout[1][1]=self.strip
+    end
+    function VK:addKeys()
+        local function widget(w,h)
+            return {getSize=function()return {w=w,h=h}end}
+        end
+        self.label=widget(80,40)
+        self.center=widget(320,100)
+        self.frame={getSize=self.center.getSize,self.center}
+        self.cap={background=255,self.label}
+        self.strip={cells={}}
+        self[1]={self.frame}
+        self.KEYS={{_ime_bar=true},{}}
+        self.layout={{false},{{keyboard=self,key="a",label="a",self.cap}}}
+    end
+    package.loaded[name]=VK
+    local Skin=require("moonflow_home.keyboard_skin")
+    saved.keyboard_skin_v2="kbskin_fixture"
+    saved.keyboard_skin_strip=true
+    assert(Skin.install())
+    VK:initLayer()
+    assert(VK.layout[1][1]==VK.strip and VK.frame[1][2]==VK.center)
+    assert(VK.cap[1][2]==VK.label and VK.cap.background==nil)
+    assert(constructed==0 and VK.layout[2][1].flash_keyboard==false)
+    local art=VK.cap[1][1]
+    art:paintTo({},0,0);art:paintTo({},0,0);assert(constructed==1)
+    art:free();assert(not art.image)
+    Assets.catalog=original_catalog
+    package.loaded[name]=original_vk
+    package.loaded["ui/widget/imagewidget"]=original_image
+    package.loaded["ui/widget/widget"]=original_widget
+    saved.keyboard_skin_v2=nil;saved.keyboard_skin_strip=nil;Skin.installed=nil
+end)
