@@ -237,17 +237,17 @@ function Talk.open(opts)
         }
     end
 
-    if opts.on_topics then
+    if opts.on_topics and opts.show_topics then
         options[#options+1]={text="日常与趣味话题",on_pick=opts.on_topics}
     end
-    if opts.on_copilot then
+    if opts.on_copilot and opts.show_copilot then
         options[#options+1]={text=require("moonflow_home.l10n")("阅读副驾驶"),on_pick=opts.on_copilot}
     end
     return TalkWindow.open(windowOpts(opts, {
         opener  = exchange and exchange.opener or nil,
         options = options,
         other   = { text = _("Say something else…"), on_pick = opts.on_other },
-        extra   = opts.on_ai and { text = "聊聊正在读的书…", on_pick = opts.on_ai } or nil,
+        extra   = opts.show_reading and opts.on_ai and { text = "聊聊正在读的书…", on_pick = opts.on_ai } or nil,
     }))
 end
 

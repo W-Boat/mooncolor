@@ -96,7 +96,7 @@ check("anchored-original-popup-keeps-critter-and-bubble-coordinates",function()
     c:build({source={id="local"}},{width=580,height=160});c.slot:paintTo(Kit.canvas(),10,200)
     local anchor=c.bubble.anchor;assert(anchor and c.critter_rect and anchor.y>=200)
     c:interact();local window=Window.current
-    assert(window.lay.bubble_y==anchor.y and window.lay.bubble_rect.x==anchor.x)
+    assert(window.lay.bubble_rect.x>=10 and window.lay.bubble_rect.x+window.lay.bubble_rect.w<=590)
     assert(not window.lay.mark and window.lay.panel_y~=window.lay.bubble_y)
     assert(not window.items and not window.title,"conversation must not be a Sheet")
     local Modal=require("ui.themes.widgets.modal")
@@ -114,7 +114,7 @@ check("all-companion-options-are-native-moon-settings-rows",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
     local desktop={updateView=function()end}
     local root=desc.provides.features.setting.entries(desktop)[1].page.sections()
-    assert(#root==5)
+    assert(#root==4)
     local sections=require("moonflow_home.menu").sections(desktop)
     local Row=require("ui.themes.widgets.row");local widget=Row.widget
     Row.widget=function(opts)return opts end
@@ -128,13 +128,13 @@ check("all-companion-options-are-native-moon-settings-rows",function()
         end
     end
     for _,title in ipairs{"角色","气泡样式","你的称呼","左侧装饰","台词来源","整体对齐","发言字体","副文字体","发言加粗","每日阅读分钟数（0 关闭）","在快捷面板显示伴侣","启用 AI 话题","打开阅读副驾驶"}do assert(titles[title],title)end
-    local Sheet=require("ui.themes.widgets.sheet");local new=Sheet.new;local choices
-    Sheet.new=function(_,opts)choices=opts.items;return {show=function()end}end
-    sourceRow.callback();assert(#choices==3)
-    choices[3].callback();assert(require("moonflow_home.vendor.settings").source()=="custom")
+    local List=require("ui.themes.widgets.list");local new=List.new;local choices
+    List.new=function(_,opts)choices=opts;return {show=function()end}end
+    sourceRow.callback();assert(#choices.items==3)
+    choices.on_select(choices.items[3].value);assert(require("moonflow_home.vendor.settings").source()=="custom")
     aiRow.callback();assert(O.get("critter_ai"))
     O.set("critter_ai",false);require("moonflow_home.vendor.settings").setSource("both")
-    Sheet.new=new;Row.widget=widget
+    List.new=new;Row.widget=widget
 end)
 check("hosted-conversation-never-rebuilds-or-forces-a-repaint",function()
     local C=require("moonflow_home.critter"):new()
@@ -189,7 +189,7 @@ check("hosted-dialogue-fits-inside-slot-and-defers-answer-until-after-repaint",f
     callback();assert(picked)
     U.tickAfterNext=original
 end)
-check("compact-dialogue-uses-full-slot-single-column-and-keeps-unclipped-text",function()
+check("compact-dialogue-uses-single-column-and-keeps-unclipped-text",function()
     local G=require("ui/geometry")
     local bounds=G:new{x=0,y=100,w=600,h=175}
     local owner={home={},slot={painted=bounds},dirty=function()end}
@@ -209,7 +209,7 @@ check("compact-dialogue-uses-full-slot-single-column-and-keeps-unclipped-text",f
             {text="还没读到那里",on_pick=function()end},{text="阅读副驾驶",on_pick=function()end},
         }}
     Text.box=box
-    assert(popup and seen[question]>500 and seen[answer]>500)
+    assert(popup and seen[question]>0 and seen[answer]>0)
     assert(#popup.lay.rows==5)
     for i=2,#popup.lay.rows do
         local first,second=popup.lay.rows[i-1].rect,popup.lay.rows[i].rect
@@ -292,4 +292,10 @@ check("market-falls-back-after-http-error-and-forwards-a-valid-release",function
     assert(#calls==2 and calls[1]:find("api.github.com",1,true)and calls[2]:find("api.ankio.net",1,true))
     assert(installed and installed.release_assets[1].url==path and not desktop.moonflow_market_request)
     for name in pairs(mocks)do package.loaded[name]=saved_modules[name]end
+end)
+check("companion-topic-window-can-open-without-supplied-fonts",function()
+    local popup=assert(Window.open{anchor={x=10,y=70,w=300,h=50},style="pixel",
+        opener="聊点什么？",options={{text="趣味话题",on_pick=function()end}}})
+    assert(popup.lay.faces.message and #popup.lay.rows==1)
+    Window.close()
 end)

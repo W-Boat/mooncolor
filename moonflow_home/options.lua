@@ -2,7 +2,11 @@ local M={}
 M.characters={{"suey","小猫 Suey"},{"chonk","猫王 Chonk"},{"tulu","触手 Tulu"},
     {"frankie","科学怪人 Frankie"},{"vlad","吸血鬼 Vlad"},{"sholmes","侦探 Sholmes"},
     {"argos","小狗 Argos"},{"hazel","女巫 Hazel"}}
-M.modes={{"calendar","SimpleUI 日历方格"},{"hours","SimpleUI 星期 × 时段"},{"bars","SimpleUI 小时柱图"}}
+M.modes={
+    {"calendar","日历方格","每天一格，颜色深浅表示阅读量"},
+    {"hours","星期 × 时段","按星期和小时查看常读时段"},
+    {"bars","小时柱图","按小时比较阅读时长"},
+}
 local defaults={critter="suey",critter_side="left",critter_goal=15,critter_annual_goal=12,critter_align="center",critter_scale=100,
     critter_font="pixel",critter_detail_font="pixel",critter_text_size=100,critter_detail_size=100,critter_text_bold=true,critter_detail_bold=false,
     critter_panel=false,critter_panel_side="left",critter_panel_align="center",critter_panel_scale=100,
@@ -31,15 +35,6 @@ function M.set(key,value)
     if M.get(key)==value then return false end
     local S=require("utils.settings");S.getSource("ext.moonflow")[key]=value;S.saveSource("ext.moonflow")
     return true
-end
-function M.choose(title,key,choices,changed)
-    local items={}
-    for _,choice in ipairs(choices)do local value=choice[1]
-        items[#items+1]={text=(M.get(key)==value and "✓ "or "")..choice[2],callback=function()
-            if M.set(key,value)and changed then changed()end
-        end}
-    end
-    require("ui.themes.widgets.sheet"):new{title=title,items=items}:show()
 end
 function M.number(title,key,min,max,changed)
     return require("ui.themes.widgets.input"):new{title=title,

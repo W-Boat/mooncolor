@@ -106,7 +106,7 @@ end
 -- Everything the window paints, laid out for `opts` in screen coordinates.
 local function layout(opts)
     local COLOR = SUIStyle.COLOR
-    local unit, scale, faces = math.max(1, opts.unit or 1), opts.scale or 1, opts.faces
+    local unit, scale, faces = math.max(1, opts.unit or 1), opts.scale or 1, opts.faces or {}
     local pixel = opts.style == "pixel"
     local border, pad, reach = Bubble.metrics(scale, opts.side ~= nil and not opts.compact, opts.style, unit)
     local theme = Theme.current()

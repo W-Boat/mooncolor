@@ -112,7 +112,10 @@ function M.talk(owner,builtin)
             anchor={x=margin,y=T.px(t.control.height+t.space.lg),w=screen:getWidth()-2*margin,
                 h=T.px(2*t.control.height+t.space.lg)}
         end
+        owner.dialogue_count=(owner.dialogue_count or 0)+1
+        local turn=owner.dialogue_count%3
         return require("moonflow_home.vendor.talk").open{
+            show_reading=turn==1,show_topics=turn==2,show_copilot=turn==0,
             owner=owner,
             anchor=anchor,critter_rect=owner.critter_rect,unit=owner.bubble and owner.bubble.unit or require("ui.themes").px(2),
             scale=owner.bubble and owner.bubble.scale or require("ui.themes").scale()/100,

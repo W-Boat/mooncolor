@@ -234,6 +234,10 @@ check("native-settings-callbacks-fonts-goals-and-validation",function()
     local Sheet=require("ui.themes.widgets.sheet");local new=Sheet.new
     local Input=require("ui.themes.widgets.input");local inputNew=Input.new
     local shown,input;Row.widget=function(opts)return opts end
+    local choice=Row.choice
+    Row.choice=function(opts)opts.callback=function()
+        shown={items={}};for i,item in ipairs(opts.items)do shown.items[i]={callback=function()opts.on_select(item.value)end}end
+    end;return opts end
     Sheet.new=function(_,opts)shown=opts;return {show=function()end}end
     Input.new=function(_,opts)input=opts;return {show=function()end}end
     local rows={};local changed=0
@@ -250,8 +254,24 @@ check("native-settings-callbacks-fonts-goals-and-validation",function()
     rows["角色位置"].callback();shown.items[2].callback();assert(O.get("critter_side")=="right")
     rows["整体对齐"].callback();shown.items[3].callback();assert(O.get("critter_align")=="right")
     rows["整体缩放"].callback();assert(not input.validate("20")and input.validate("125"));input.callback("125")
-    rows["发言字体"].callback();shown.items[2].callback();assert(O.get("critter_font")=="system")
-    rows["副文字体"].callback();shown.items[1].callback();assert(O.get("critter_detail_font")=="pixel")
+    local fontPicker=package.loaded["ui.widgets.fontpicker"]
+    local fontCatalog=package.loaded["ui.fonts.catalog"]
+    local progress=package.loaded["ui.themes.widgets.progress_dialog"]
+    local fontOptions,fontItems
+    package.loaded["ui.widgets.fontpicker"]={show=function(opts,items)fontOptions,fontItems=opts,items end}
+    package.loaded["ui.fonts.catalog"]={listLocalAsync=function(cb)cb({{id="Local.ttf",kind="user"}})end}
+    package.loaded["ui.themes.widgets.progress_dialog"]={new=function()
+        return {show=function()end,close=function()end}
+    end}
+    rows["发言字体"].callback();assert(fontOptions.current_id():match("zh_hans.ttf$") and #fontItems==4)
+    fontOptions.on_select(fontItems[2],fontItems[2].id);assert(O.get("critter_font")=="system")
+    rows["副文字体"].callback()
+    fontOptions.on_select(fontItems[4],fontItems[4].id)
+    assert(O.get("critter_detail_font")=="Local.ttf" and O.get("critter_font")=="system")
+    O.set("critter_detail_font","pixel")
+    package.loaded["ui.widgets.fontpicker"]=fontPicker
+    package.loaded["ui.fonts.catalog"]=fontCatalog
+    package.loaded["ui.themes.widgets.progress_dialog"]=progress
     rows["发言字号"].callback();input.callback("115");rows["副文大小"].callback();input.callback("90")
     rows["发言加粗"].callback();rows["副文加粗"].callback();assert(not O.get("critter_text_bold")and O.get("critter_detail_bold"))
     rows["每日阅读分钟数（0 关闭）"].callback();input.callback("25")
@@ -259,7 +279,7 @@ check("native-settings-callbacks-fonts-goals-and-validation",function()
     assert(O.get("critter_goal")==25 and O.get("critter_annual_goal")==20)
     rows["重新扫描素材"].callback();rows["素材、台词与引言目录"].callback();assert(shown.title=="自定义素材")
     assert(changed>20)
-    Sheet.new=new;Input.new=inputNew;Row.widget=widget
+    Sheet.new=new;Input.new=inputNew;Row.widget=widget;Row.choice=choice
     for _,cat in ipairs(Phrases.CATEGORIES)do Settings.setCategory(cat.id,true)end
     Settings.setPick("suey");O.set("critter_scale",100);O.set("critter_font","pixel")
 end)
@@ -295,8 +315,11 @@ check("decoration-add-reorder-remove-and-panel-setting-callbacks",function()
     local moved=Settings.decorIds("right");assert(moved[1]==ids[2]and moved[2]==ids[1])
     shown.items[1].callback();shown.items[1].callback();assert(#Settings.decorIds("right")==1)
     -- Reach all panel layout setters without requiring a particular Moon menu.
-    sections[7].rows[2](600).callback();shown.items[2].callback();assert(O.get("critter_panel_side")=="right")
-    sections[7].rows[3](600).callback();shown.items[1].callback();assert(O.get("critter_panel_align")=="left")
+    local originalChoice=Row.choice
+    Row.choice=function(opts)return opts end
+    sections[7].rows[2](600).on_select("right");assert(O.get("critter_panel_side")=="right")
+    sections[7].rows[3](600).on_select("left");assert(O.get("critter_panel_align")=="left")
+    Row.choice=originalChoice
     Sheet.new=new;Row.widget=widget
 end)
 check("optional-real-quickpanel-row-insertion-disabling-and-no-stat-reads",function()
@@ -389,6 +412,26 @@ check("color-rectangles-use-rgb-method-and-pixel-font-is-registered",function()
     local FontList=package.loaded.fontlist;local Fonts=require("moonflow_home.fonts")
     local old=FontList.getFontList;local list={};FontList.getFontList=function()return list end
     Fonts.registered=nil;O.set("critter_font","pixel");Fonts.face(false)
-    assert(#list==1 and list[1]:match("GeistPixel%-Regular.ttf$"));Fonts.face(false);assert(#list==1)
+    assert(#list==1 and list[1]:match("fusion%-pixel%-12px%-proportional%-zh_hans.ttf$"));Fonts.face(false);assert(#list==1)
     FontList.getFontList=old;Kit.color_enabled=false
+end)
+check("compact-home-cards-keep-heatmap-and-companion-inside-their-slots",function()
+    local Heatmap=require("moonflow_home.heatmap")
+    local data=require("moonflow_home.data").collect({},26,false)
+    local Cr=require("moonflow_home.critter")
+    for _,width in ipairs{85,150,240,480}do
+        local height=Theme.px(125)
+        local plot=Heatmap.plot(data,"calendar",width,height,"阅读热力图")
+        assert(#plot.rects>0)
+        for _,rect in ipairs(plot.rects)do
+            assert(rect.x>=0 and rect.y>=0 and rect.x+rect.w<=width and rect.y+rect.h<=height)
+        end
+        plot:free()
+        local companion=Cr:new()
+        companion:build({},{width=width,height=height}):paintTo(Kit.canvas(),0,0)
+        local pet,bubble=companion.critter_rect,companion.bubble.dimen
+        assert(pet.x>=0 and pet.x+pet.w<=width and pet.y+pet.h<=height)
+        assert(bubble.x>=0 and bubble.x+bubble.w<=width and bubble.y+bubble.h<=height)
+        companion:destroy()
+    end
 end)

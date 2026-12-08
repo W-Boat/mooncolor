@@ -6,13 +6,6 @@ local Assets=require("moonflow_home.vendor.assets")
 local Store=require("moonflow_home.store")
 local _=require("moonflow_home.l10n")
 local function sheet(title,items)return require("ui.themes.widgets.sheet"):new{title=_(title),items=items}:show()end
-local function choose(title,values,get,set,changed)
-    local items={}
-    for _idx,value in ipairs(values)do local v=value[1]
-        items[#items+1]={text=(get()==v and "✓ "or "").._(value[2]),callback=function()set(v);changed()end}
-    end
-    return sheet(title,items)
-end
 local function decorationSide(side,changed)
     local ids=Settings.decorIds(side)
     local function show()
@@ -55,12 +48,31 @@ function M.sections(desktop,changed)
     local function choice(title,values,get,set)
         return function(width)
             local choices=type(values)=="function"and values()or values
-            local status=tostring(get()or "")
-            for _idx,v in ipairs(choices)do if v[1]==get()then status=_(v[2])end end
-            return Row.widget{width=width,title=_(title),status=status,callback=function()choose(title,choices,get,set,changed)end}
+            local items={}
+            for _idx,item in ipairs(choices)do items[#items+1]={value=item[1],text=_(item[2])}end
+            return require("moonflow_home.choice").row{width=width,title=_(title),items=items,current=get(),on_select=function(value)
+                set(value)
+                changed()
+                if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
+            end}
         end
     end
     local function localChoice(title,key,values)return choice(title,values,function()return O.get(key)end,function(v)O.set(key,v)end)end
+    local function fontChoice(title,key)
+        return function(width)
+            local Fonts=require("moonflow_home.fonts")
+            local current=O.get(key)
+            return Row.widget{width=width,title=_(title),icon="text_fields",kind="nav",
+                status=Fonts.label(current),status_on=true,callback=function()
+                    Fonts.pick(_(title),O.get(key),function(value)
+                        if O.set(key,value)then
+                            changed()
+                            if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
+                        end
+                    end)
+                end}
+        end
+    end
     local function number(title,key,min,max,suffix)
         return action(title,nil,tostring(O.get(key))..(suffix or ""),function()O.number(title,key,min,max,changed)end)
     end
@@ -90,10 +102,10 @@ function M.sections(desktop,changed)
             number("整体缩放","critter_scale",50,200,"%"),
         }},
         {title="伴侣 · 发言字体",rows={
-            localChoice("发言字体","critter_font",require("moonflow_home.fonts").choices),
+            fontChoice("发言字体","critter_font"),
             number("发言字号","critter_text_size",50,200,"%"),
             boolean("发言加粗",function()return O.get("critter_text_bold")end,function(v)O.set("critter_text_bold",v)end),
-            localChoice("副文字体","critter_detail_font",require("moonflow_home.fonts").choices),
+            fontChoice("副文字体","critter_detail_font"),
             number("副文大小","critter_detail_size",50,200,"%"),
             boolean("副文加粗",function()return O.get("critter_detail_bold")end,function(v)O.set("critter_detail_bold",v)end),
         }},

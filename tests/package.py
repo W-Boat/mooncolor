@@ -26,6 +26,8 @@ assert len(list((root / "moonflow_home/decor").rglob("*.png"))) == 13
 assert (root / "moonflow_home/fonts/OFL.txt").is_file()
 assert (root / "moonflow_home/fonts/GeistPixel-Regular.ttf").is_file()
 
+assert (root / "moonflow_home/fonts/fusion/fusion-pixel-12px-proportional-zh_hans.ttf").is_file()
+
 output.mkdir(parents=True, exist_ok=True)
 archive = output / f"moonflow.koplugin-{version}.zip"
 with ZipFile(archive, "w", ZIP_DEFLATED, compresslevel=9) as zipped:

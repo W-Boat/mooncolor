@@ -62,7 +62,7 @@ function Nav.install(Engine,assign)
             local current=tab
             local active=current.id==opts.active
             local width=math.floor(i*row_width/#opts.tabs)-math.floor((i-1)*row_width/#opts.tabs)
-            local ink=active and accent or(opts.plain and t.color.ink or t.color.faint)
+            local ink=style=="simpleui" and t.color.ink or (active and accent or(opts.plain and t.color.ink or t.color.faint))
             local badge_w=math.max(1,math.min(Theme.px(64),width-Theme.px(8)))
             local mark_h=Theme.px(style=="dot"and 5 or 3)
             local indicator=style=="line"or style=="top"or style=="dot"or style=="simpleui"or style=="floating"
@@ -86,7 +86,7 @@ function Nav.install(Engine,assign)
             local stack=VG:new{align="center"}
             local function marker()
                 return Center:new{dimen=Geom:new{w=width,h=marker_room},
-                    active and Box:new{keep_bg=true,style={bg=accent,radius=style=="dot"and 999 or 0},
+                    active and Box:new{keep_bg=true,style={bg=style=="simpleui"and t.color.ink or accent,radius=style=="dot"and 999 or 0},
                         width=style=="dot"and mark_h or(style=="simpleui"and width or math.min(badge_w,Theme.px(28))),height=mark_h}
                     or Span:new{width=mark_h}}
             end

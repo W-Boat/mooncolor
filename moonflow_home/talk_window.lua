@@ -20,16 +20,25 @@ function M.open(opts)
     if slot then
         opts.bounds=slot
         local anchor=opts.anchor
-        local left=opts.side=="left"and anchor.x or slot.x
-        local right=opts.side=="right"and anchor.x+anchor.w or slot.x+slot.w
-        opts.anchor={x=left,y=anchor.y,w=right-left,h=anchor.h}
-    end
-    local min_width=Theme.px(t.control.height*2+t.space.sm)
-    local lay=opts.anchor.w>=min_width and Original.layout(opts)
-    if not lay and slot then
+        local unit=math.max(1,opts.unit or 1)
+        local scale=opts.scale or 1
+        local minimum=require("moonflow_home.vendor.bubble").minWidth(scale,false,opts.style,unit)
+        local w=math.min(slot.w,math.max(anchor.w,minimum))
+        local edge=opts.side=="right"and (anchor.x+anchor.w-w) or anchor.x
+        local x=math.max(slot.x,math.min(edge,slot.x+slot.w-w))
+        opts.anchor={x=x,y=anchor.y,w=w,h=anchor.h}
         opts.compact=true
-        opts.anchor={x=slot.x,y=opts.anchor.y,w=slot.w,h=opts.anchor.h}
-        if slot.w>=min_width then lay=Original.layout(opts)end
+    end
+    if not opts.faces or not opts.faces.message then
+        opts.faces=opts.faces or {}
+        opts.faces.message=require("moonflow_home.fonts").face(false)
+    end
+    local min_width=Theme.px(t.control.height+t.space.sm)
+    local lay=opts.anchor.w>=min_width and Original.layout(opts)
+    if not lay and slot and opts.anchor.w<slot.w and slot.w>=min_width then
+        -- Long questions get one wider layout attempt before showing the space hint.
+        opts.anchor.x,opts.anchor.w=slot.x,slot.w
+        lay=Original.layout(opts)
     end
     if not lay then unavailable();return nil end
     local function restore()

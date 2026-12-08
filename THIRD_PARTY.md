@@ -58,3 +58,9 @@ projects and their assets are not bundled in the plugin ZIP.
 
 - Moon: https://github.com/AnkioTomas/moon
 - KOReader: https://github.com/koreader/koreader
+
+## Fusion Pixel Font
+
+TakWolf Fusion Pixel Font 12px proportional zh_hans, v2026.11.10, SIL OFL 1.1.
+Source: https://github.com/TakWolf/fusion-pixel-font
+See moonflow_home/fonts/fusion for the license and upstream notices.

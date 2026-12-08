@@ -53,6 +53,7 @@ Kit.canvas=function()
     return bb
 end
 BB=require("ffi/blitbuffer");Device=require("device")
+Device.hasColorScreen=function()return false end
 BB.new=BB.new or function()
     return {fill=function()end,setPixel=function()end}
 end

@@ -44,11 +44,12 @@ function M:createWidget()
     self.phrase=phrase
     local w,h=self.opts.width,self.opts.height
     local row_h=h
-    local scale=self:scale()
+    -- Fit the requested scale to the slot, including short multi-column cards.
+    local scale=math.min(self:scale(),h/math.max(1,Theme.px(104)),w/math.max(1,Theme.px(180)))
     local side=O.get(self.panel and "critter_panel_side"or "critter_side")
     local align=O.get(self.panel and "critter_panel_align"or "critter_align")
     local gap=Theme.px(6*scale);local bubble_gap=Theme.px(12*scale)
-    local petw=math.max(1,math.floor(w*.45))
+    local petw=math.max(1,math.floor(w*.38))
     local sprite_h=math.max(1,math.min(row_h,Theme.px(104*scale)))
     local Sprite=require("moonflow_home.sprite")
     local neutral=Sprite.widget(f.critter_id,"neutral",petw,sprite_h)
@@ -71,9 +72,12 @@ function M:createWidget()
         end
     end
     local psize=pet:getSize()
-    local catalog={};for _,entry in ipairs(Assets.decorList())do catalog[entry.id]=entry end
     local left,right={},{}
     local ids={left=Settings.decorIds("left"),right=Settings.decorIds("right")}
+    local catalog={}
+    if budget>=Theme.px(12) and (#ids.left>0 or #ids.right>0)then
+        for _,entry in ipairs(Assets.decorList())do catalog[entry.id]=entry end
+    end
     local decor_width,closed=0,{}
     local function addDecoration(which,list,id)
         local entry=catalog[id]

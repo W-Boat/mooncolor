@@ -1,4 +1,8 @@
 local M={}
+function M.supported()
+    local device=require("device")
+    return device.hasColorScreen and device:hasColorScreen() or false
+end
 local colors={
     {"","跟随月读"}, {"223E55","深海蓝"}, {"24564A","松绿"}, {"633C53","梅紫"},
     {"262B30","墨黑"}, {"FFFFFF","白色"}, {"DFEBF4","冰蓝"}, {"DCEBE3","浅松绿"},
@@ -44,6 +48,7 @@ local function palette(engine)
 end
 
 function M.install(engine,assign)
+    if not M.supported() then return end
     local ok,Topbar=pcall(require,"desktop.topbar")
     if not ok or type(Topbar.metric)~="function" or type(Topbar.row)~="function" then return end
     local metric,row=Topbar.metric,Topbar.row
@@ -98,12 +103,12 @@ function M.rows(engine,desktop)
                 callback=function()
                     local function set(hex)engine.set(key,hex,desktop)end
                     local items={}
-                    for _,item in ipairs(colors)do
-                        local hex,label=item[1],item[2]
-                        items[#items+1]={text=(hex==value and "✓ " or "").._(label),
-                            callback=function()set(hex)end}
+                    for _idx,item in ipairs(colors)do
+                        items[#items+1]={text=_(item[2]),value=item[1]}
                     end
-                    items[#items+1]={text=_("输入 HEX 色值"),callback=function()
+                    items[#items+1]={text=_("输入 HEX 色值"),value="custom"}
+                    local function selectColor(hex)
+                        if hex~="custom"then if hex~=nil then set(hex)end;return end
                         require("ui.themes.widgets.input"):new{title=_(title),
                             fields={{label="RRGGBB",text=value}},
                             validate=function(v)return rgb((v or ""):gsub("^#",""))~=nil end,
@@ -111,8 +116,8 @@ function M.rows(engine,desktop)
                                 local hex=(v or ""):gsub("^#",""):upper()
                                 if rgb(hex) then set(hex) end
                             end}:show()
-                    end}
-                    require("ui.themes.widgets.sheet"):new{title=_(title),items=items}:show()
+                    end
+                    require("ui.themes.widgets.list"):new{title=_(title),items=items,current=value,centered=true,on_select=selectColor}:show()
                 end}
         end
     end

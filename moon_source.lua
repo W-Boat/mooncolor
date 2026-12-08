@@ -25,8 +25,8 @@ local function entries(desktop)
     local styles={{id="native",text="月读原样式"},{id="pill",text="胶囊高亮"},{id="line",text="底部短线"},
         {id="tonal",text="圆角色块"},{id="top",text="顶部指示线"},{id="dot",text="圆点指示"},
         {id="simpleui",text="SimpleUI 通栏指示线"},{id="floating",text="SimpleUI 悬浮圆角"}}
-    return {{group="desktop",order=310,id="appearance",icon="navigation",
-        title="moonflow",subtitle="底栏 · 像素伴侣 · 热力图 · "..Engine.VERSION,
+    return {{group="device",order=310,id="appearance",icon="dark_mode",
+        title="Moonflow",subtitle="流动的是月光还是你的眼睛",
         page={title="moonflow",sections=function()
             local sections={{title="桌面底栏",rows={
                 toggle("enabled","启用底栏增强",Engine.status()),
@@ -37,14 +37,15 @@ local function entries(desktop)
                 toggle("sidebar_labels","显示文字","可与桌面底栏分别设置"),
                 selectRow("sidebar_style","侧栏底栏样式",styles),
                 toggle("sidebar_compact","紧凑布局","仅影响阅读侧栏，不改变桌面尺寸"),
-            }},{title=_("彩屏状态栏"),rows=require("moonflow_home.statusbar").rows(Engine,desktop)},
+            }},
             {title="可选首页组件",rows={
                 function(width)return row{width=width,title=_("像素读书伴侣"),icon="pets",kind="nav",
                     subtitle=_("外观、发言字体、阅读目标与副驾驶"),
                     callback=function()require("moonflow_home.critter"):new():showSettings(desktop)end}end,
-                function(width)return row{width=width,title=_("阅读热力图 · SimpleUI"),subtitle="首页编辑 → 添加组件 → 统计；保留月读原生热力图",
+                function(width)return row{width=width,title=_("阅读热力图 · SimpleUI"),icon="local_fire_department",kind="nav",
+                    status=require("moonflow_home.heatmap").styleName(),
                     callback=function()
-                        require("moonflow_home.heatmap").settings(function()Engine.refresh(desktop)end)
+                        require("moonflow_home.heatmap").settings(function()Engine.refresh(desktop)end,desktop)
                     end}end,
             }},
             {title=_("版本与维护"),rows={
@@ -52,6 +53,10 @@ local function entries(desktop)
                 function(width)return row{width=width,title=_("检查更新"),icon="system_update",
                     callback=function()require("moonflow_home.market").open(desktop)end}end,
             }}}
+            local statusbar=require("moonflow_home.statusbar")
+            if statusbar.supported()then
+                table.insert(sections,3,{title=_("彩屏状态栏"),rows=statusbar.rows(Engine,desktop)})
+            end
             return sections
         end}}}
 end

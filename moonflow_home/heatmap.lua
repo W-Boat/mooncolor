@@ -37,7 +37,7 @@ function M:createWidget()
     self.key,self.day=Data.signature(data),data.day
     self.mode,self.weeks=mode,weeks
     local w,h=self.opts.width,self.opts.height
-    local heading=string.format("最近 %d 周 · %d 分钟",weeks,math.floor(data.total/60))
+    local heading=mode=="calendar"and "阅读热力图"or M.styleName()
     local plot=M.plot(data,mode,w,h,heading)
     return Tap.wrap(Center:new{dimen=Geom:new{w=w,h=h},plot},
         function()require("moonflow_home.heatmap_detail").open(self.ctx)end,function()self:showSettings()end)
@@ -45,18 +45,26 @@ end
 function M.plot(data,mode,w,h,heading,detail)
     local t=Theme.current()
     local plot=Plot:new{width=w,height=h}
-    local lh=Text.line("caption","0"):getSize().h;local gap=math.max(1,Theme.px(2))
-    plot:label(data.error and "统计暂不可用"or heading,0,0,w)
-    local top=lh+gap*3;local bottom=Options.get("heatmap_legend")and lh+gap*3 or lh
-    local available=math.max(7,h-top-bottom-lh-gap*2)
+    local measure=Text.line("caption","0")
+    local lh=measure:getSize().h
+    measure:free()
+    local gap=math.max(1,Theme.px(2))
+    local summary_width=not detail and mode=="calendar"and w>=Theme.px(175)and Theme.px(58)or 0
+    plot:label(data.error and "统计暂不可用"or heading,0,0,w-summary_width,not detail and "body"or nil)
+    if summary_width>0 then
+        plot:label(string.format("%d 周",math.ceil((data.finish-data.start)/604800-.01)),w-summary_width,0,summary_width)
+    end
+    local legend=Options.get("heatmap_legend")and w>=Theme.px(220)and h>=4*lh
+    local top=lh+gap*3
+    local foot_y=math.max(0,h-lh)
+    local available=math.max(7,h-top-(legend and lh+gap*3 or lh)-lh-gap*2)
     local colors={[0]=t.color.page}
-    for level,strength in ipairs{.34,.52,.70,.90}do colors[level]=Theme.mix(t.color.page,t.color.accent,strength)end
+    for level,strength in ipairs{.34,.52,.70,.90}do colors[level]=Theme.mix(t.color.page,(mode=="calendar"and t.color.ink or t.color.accent),strength)end
     local function cell(x,y,size,level)
         plot:rect(x,y,size,size,t.color.rule)
         local border=size>=4 and 1 or 0
         plot:rect(x+border,y+border,size-2*border,size-2*border,colors[level])
     end
-    local foot_y=math.max(top,h-lh)
     if mode=="calendar"or mode=="hours"then
         local columns,count
         if mode=="calendar"then columns,count=HW.buildRangeGrid(data.daily,data.start,data.today)
@@ -66,28 +74,35 @@ function M.plot(data,mode,w,h,heading,detail)
                 for day=1,7 do columns[hour][day]={in_range=true,seconds=data.weekdays[day][hour]}end
             end
         end
-        local gutter=math.min(Theme.px(28),math.floor(w*.13))
-        local max_cell=math.min(Theme.px(24),math.floor((w-gutter-gap*(count-1))/count),math.floor((available-gap*6)/7))
+        if count>w then return plot end
+        local gutter=math.max(0,math.min(Theme.px(28),math.floor(w*.13),w-count))
+        local cell_gap=math.min(gap,math.floor((w-gutter-count)/math.max(1,count-1)),
+            math.floor((available-7)/6))
+        local max_cell=math.min(Theme.px(24),math.floor((w-gutter-cell_gap*(count-1))/count),
+            math.floor((available-cell_gap*6)/7))
         local size=math.max(1,math.floor(max_cell*Options.get("heatmap_scale")/100))
-        -- At very narrow widths shrink gaps too, keeping every cell in bounds.
-        local stride=size+gap
-        if gutter+(count-1)*stride+size>w then gap=0;stride=size;gutter=math.max(0,w-count*size)end
-        if detail then foot_y=math.min(foot_y,top+lh+gap+7*stride+Theme.px(t.space.sm))end
+        local stride=size+cell_gap
+        local grid_y=top+lh+gap
+        if grid_y+6*stride+size>h then return plot end
+        if mode=="calendar"or detail then
+            foot_y=math.min(foot_y,grid_y+6*stride+size+Theme.px(t.space.sm))
+        end
         local peak=0;for _,col in ipairs(columns)do for _,d in ipairs(col)do if d.in_range then peak=math.max(peak,d.seconds)end end end
         local last_label=-10000
         for column,col in ipairs(columns)do
             local x=gutter+(column-1)*stride
             for day,d in ipairs(col)do
-                if d.in_range then cell(x,top+lh+gap+(day-1)*stride,size,HW.classify(d.seconds,peak))end
+                if d.in_range then cell(x,grid_y+(day-1)*stride,size,HW.classify(d.seconds,peak))end
                 if mode=="calendar"and d.is_month_start and x-last_label>=Theme.px(34)then
                     plot:label(d.month.."月",x,top,math.min(Theme.px(40),w-x));last_label=x
                 end
             end
             if mode=="hours"and(column-1)%6==0 then plot:label(tostring(column-1),x,top,math.min(Theme.px(28),w-x))end
         end
-        for _,day in ipairs{1,3,5,7}do
-            plot:label(({"一","二","三","四","五","六","日"})[day],0,top+lh+gap+(day-1)*stride,
-                math.max(1,gutter-gap))
+        if gutter>=Theme.px(16)then
+            for i,text in ipairs{"周一","周三","周五"}do
+                plot:label(text,0,grid_y+(i-1)*2*stride,gutter-gap)
+            end
         end
     else
         local chart_h=math.max(1,available-lh-gap)
@@ -100,36 +115,63 @@ function M.plot(data,mode,w,h,heading,detail)
             if hour%6==0 then plot:label(tostring(hour),left,top+chart_h+gap,math.min(Theme.px(28),w-left))end
         end
     end
-    local legend=Options.get("heatmap_legend")and w>=Theme.px(220)
     local size=math.max(3,math.min(Theme.px(12),lh-2))
     local label_width=legend and w-5*(size+gap)-Theme.px(50)or w
     local caption=mode=="calendar"and "每天阅读时长"or "可定位到小时的会话记录"
     if mode~="calendar"and data.hours_error then caption="此月读版本没有分时汇总"end
-    plot:label(caption,0,foot_y,label_width)
+    if detail or mode~="calendar"then plot:label(caption,0,foot_y,label_width)end
     if legend then
-        local x=w-5*(size+gap)-Theme.px(24)
+        local x=mode=="calendar" and math.floor((w-5*(size+gap))/2) or w-5*(size+gap)-Theme.px(24)
         plot:label("少",x-Theme.px(22),foot_y,Theme.px(20))
         for level=0,4 do cell(x+level*(size+gap),foot_y+1,size,level)end
         plot:label("多",w-Theme.px(20),foot_y,Theme.px(20))
     end
     return plot
 end
-function M.settings(changed)
-    require("ui.themes.widgets.sheet"):new{title="阅读热力图 · SimpleUI",items={
-        {text="热力图样式",callback=function()Options.choose("热力图样式","heatmap_mode",Options.modes,changed)end},
-        {text="显示周数 · "..Options.get("heatmap_weeks"),callback=function()
-            Options.number("显示周数（6–26）","heatmap_weeks",6,26,changed)
-        end},
-        {text="方格大小 · "..Options.get("heatmap_scale").."%",callback=function()
-            Options.number("方格大小（50–100%）","heatmap_scale",50,100,changed)
-        end},
-        {text=(Options.get("heatmap_legend")and "✓ "or "").."显示图例",callback=function()
-            if Options.set("heatmap_legend",not Options.get("heatmap_legend"))and changed then changed()end
-        end},
-    }}:show()
+function M.styleName()
+    local mode=Options.get("heatmap_mode")
+    for _,item in ipairs(Options.modes)do if item[1]==mode then return item[2]end end
+end
+function M.settings(changed,desktop)
+    local Row=require("ui.themes.widgets.row")
+    local Overlay=require("desktop.pages.setting.overlay")
+    desktop=desktop or require("desktop.pages.setting").host(nil)
+    local function set(key,value)
+        if Options.set(key,value) and changed then changed()end
+        if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+    end
+    local function numeric(key,title,icon,min,max,suffix)
+        return function(width)
+            return Row.widget{width=width,title=title,icon=icon,status=tostring(Options.get(key))..suffix,
+                callback=function()
+                    Options.number(title,key,min,max,function()
+                        if changed then changed()end
+                        if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+                    end)
+                end}
+        end
+    end
+    Overlay.push(desktop,{id="feature:ext.moonflow:heatmap",title="阅读热力图",sections=function()
+        return {{title="显示",rows={
+            function(width)
+                local items={}
+                for _,mode in ipairs(Options.modes)do
+                    items[#items+1]={value=mode[1],text=mode[2],subtitle=mode[3]}
+                end
+                return require("moonflow_home.choice").row{width=width,title="热力图样式",icon="calendar_view_month",items=items,
+                    current=Options.get("heatmap_mode"),on_select=function(value)set("heatmap_mode",value)end}
+            end,
+            numeric("heatmap_weeks","显示周数","date_range",6,26," 周"),
+            numeric("heatmap_scale","方格大小","grid_view",50,100,"%"),
+            function(width)
+                return Row.widget{width=width,title="显示图例",icon="legend_toggle",toggle=Options.get("heatmap_legend"),
+                    callback=function()set("heatmap_legend",not Options.get("heatmap_legend"))end}
+            end,
+        }}}
+    end})
 end
 function M:showSettings()
-    M.settings(function()Data.invalidate(self.ctx);if self.slot then self:refresh()end end)
+    M.settings(function()Data.invalidate(self.ctx);if self.slot then self:refresh()end end,self.ctx.desktop)
 end
 function M:onActivate()
     if self.slot and(self.pending or self.day~=os.date("%Y-%m-%d"))then
