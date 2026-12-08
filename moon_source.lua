@@ -58,6 +58,12 @@ local function entries(desktop)
                         callback=function()game.open()end}end,
                 }})
             end
+            if not game.available() then
+                sections[#sections].rows[#sections[#sections].rows+1]=function(width)
+                    return row{width=width,title=_("人生重开"),chevron=false,
+                        subtitle=_("安装联合包中的 liferestart.koplugin 后重启 KOReader")}
+                end
+            end
             return sections
         end}}}
 end

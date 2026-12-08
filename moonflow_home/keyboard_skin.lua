@@ -114,7 +114,7 @@ function M.rows()
         function(width)
             imported=require("moonflow_home.kbskin_assets").catalog()
             local items={{text=_("原生键盘"),value="native"}}
-            for _,theme in ipairs(themes)do items[#items+1]={text=_(theme.label),value=theme.id}end
+            for _idx,theme in ipairs(themes)do items[#items+1]={text=_(theme.label),value=theme.id}end
             local extra={}
             for id,theme in pairs(imported)do extra[#extra+1]={text=theme.label,value=id}end
             table.sort(extra,function(a,b)return a.text==b.text and a.value<b.value or a.text<b.text end)
@@ -137,12 +137,12 @@ function M.rows()
         end,
         function(width)
             if not next(imported or {})then
-                return Row.note(width,_("将键盘素材包解压到 .moon/moonflow 后，重新打开此设置。"))
+                return Row.widget{width=width,title=_("键盘素材"),subtitle=_("将素材包解压到 .moon/moonflow 后重新打开设置"),chevron=false}
             end
             return Row.widget{width=width,title=_("kbskin 素材选项"),callback=function()
                 local saved=settings()
                 local items={}
-                for _,entry in ipairs{
+                for _idx,entry in ipairs{
                     {"keyboard_skin_texture","键盘底纹",true},
                     {"keyboard_skin_strip","顶部装饰栏",false},
                     {"keyboard_skin_stickers","功能键贴纸",false},
