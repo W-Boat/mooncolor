@@ -2,6 +2,12 @@
 
 Moonflow 是 [月读](https://moon.ankio.net/) 的可选扩展，为 KOReader 增加像素读书伴侣、阅读辅助工具和墨水屏界面选项。
 
+## 致谢
+
+- 感谢 **月读**和 **KOReader** 的作者与贡献者。Moonflow 依托 KOReader 的阅读环境，复用月读的首页组件、原生设置、阅读统计和 AI 接口。[月读](https://github.com/AnkioTomas/moon) · [KOReader](https://github.com/koreader/koreader)
+- 感谢 **SimpleUI** 的作者与贡献者。像素读书伴侣基于 SimpleUI 的 Tiny Critter，阅读热力图和部分底栏样式也沿用了该项目的设计与实现。[SimpleUI](https://github.com/doctorhetfield-cmd/simpleui.koplugin)
+- 感谢 **Bookends** 的作者与贡献者。Moonflow 的页眉页脚托管复用 Bookends 的设置、预设和绘制能力。[Bookends](https://github.com/AndyHazz/bookends.koplugin)
+
 ## 安装与更新
 
 1. 从 [GitHub Releases](https://github.com/W-Boat/moonflow/releases) 下载 Moonflow 安装包。
