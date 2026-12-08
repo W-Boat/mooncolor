@@ -47,7 +47,10 @@ local function apply(kb,theme,saved)
     local art=theme.path and require("moonflow_home.kbskin_assets")
     local fg=theme.fg and colorize(BB,theme.fg,rgb)
     local mod_fg=theme.mod_fg and colorize(BB,theme.mod_fg,rgb)
-    if art and saved.keyboard_skin_strip==true then art.decorateStrip(kb,frame,theme)end
+    local snowline=theme.id=="kbskin_snowline"
+    if art and (saved.keyboard_skin_strip==true or snowline and saved.keyboard_skin_strip~=false)then
+        art.decorateStrip(kb,frame,theme)
+    end
     if art and saved.keyboard_skin_texture~=false then art.backdrop(frame,theme)end
     for index,row in ipairs(kb.layout)do
         local layout=kb.KEYS and kb.KEYS[index]
@@ -65,8 +68,9 @@ local function apply(kb,theme,saved)
                     end
                     -- Native tap calls yieldToEPDC before delivering the character when flashing.
                     key.flash_keyboard=false
-                    if art and not selected_key then
-                        art.keycap(key,theme,special,saved.keyboard_skin_stickers==true,special and mod_fg or fg)
+                    if art and special and not selected_key
+                            and (saved.keyboard_skin_stickers==true or snowline and saved.keyboard_skin_stickers~=false)then
+                        art.keycap(key,theme,true,true,mod_fg or fg)
                     end
                 end
             end
@@ -75,7 +79,7 @@ local function apply(kb,theme,saved)
 end
 
 function M.install()
-    if not selected(settings()[SETTING] or "steel_blue") or M.installed then return true end
+    if not selected(settings()[SETTING] or "native") or M.installed then return true end
     local ok,keyboard=pcall(require,"ui/widget/virtualkeyboard")
     if not ok or type(keyboard.addKeys)~="function" then return false end
     -- Moon replaces the candidate row inside addKeys, using the original tree.
@@ -85,10 +89,11 @@ function M.install()
     keyboard[method]=function(self,...)
         local result=build(self,...)
         local saved=settings()
-        local theme=selected(saved[SETTING] or "steel_blue")
+        local theme=selected(saved[SETTING] or "native")
         local kbskin_active=keyboard._kbskin_hooked and G_reader_settings
             and G_reader_settings:isTrue("kbskin_enabled")
-        if theme and not kbskin_active then
+        if theme and not kbskin_active and self.moonflow_skin_frame~=(self[1] and self[1][1]) then
+            self.moonflow_skin_frame=self[1] and self[1][1]
             local styled,err=pcall(apply,self,theme,saved)
             if not styled then require("logger").warn("moonflow keyboard skin",err)end
         end
@@ -119,7 +124,7 @@ function M.rows()
             for id,theme in pairs(imported)do extra[#extra+1]={text=theme.label,value=id}end
             table.sort(extra,function(a,b)return a.text==b.text and a.value<b.value or a.text<b.text end)
             for _,item in ipairs(extra)do items[#items+1]=item end
-            local current=settings()[SETTING] or "steel_blue"
+            local current=settings()[SETTING] or "native"
             if not selected(current)then current="native"end
             local opts={width=width,title=_("键盘皮肤"),items=items,current=current,on_select=choose}
             if Row.choice then return Row.choice(opts)end
@@ -149,13 +154,13 @@ function M.rows()
                 }do
                     local key,label,default=entry[1],entry[2],entry[3]
                     local enabled=saved[key]
-                    if enabled==nil then enabled=default end
+                    if enabled==nil then enabled=default or saved[SETTING]=="kbskin_snowline" end
                     items[#items+1]={text=_(label)..(enabled and _("（已开）") or _("（已关）")),callback=function()
                         saved[key]=not enabled
                         require("utils.settings").saveSource(ID)
                     end}
                 end
-                require("ui.themes.widgets.sheet"):new{title=_("素材作者：小红书 @番茄大王"),items=items}:show()
+                require("ui.themes.widgets.sheet"):new{title=_("装饰皮肤选项"),items=items}:show()
             end}
         end,
     }

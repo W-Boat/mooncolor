@@ -142,19 +142,27 @@ function M.request(owner,_force,passive)
             local C=require("moonflow_home.companion")
             C.reply{text=data.opener,sub=data.sub,mood=data.mood}
             C.ai_exchange=data
-        else
-            M.show(owner,data)
+        elseif not M.show(owner,data)then
+            queue.next=queue.next-1
+            return false
         end
         return true
     end
-    -- Give the reader a usable dialogue immediately. Refilled batches are
-    -- consumed on the next explicit question, without replacing this window.
-    if not passive then require("moonflow_home.companion").talk(owner,true)end
-    if owner.ai_request then return false end
+    if owner.ai_request then
+        if not passive then
+            owner.ai_request.show=true
+            notice(_("正在准备这本书的问题…"))
+        end
+        return false
+    end
     local day=os.date("%Y-%m-%d")
     if passive and options.get("critter_ai_day")==day then return false end
-    if owner.ai_retry_at and os.time()<owner.ai_retry_at then return false end
-    local request={key=key}
+    if owner.ai_retry_at and os.time()<owner.ai_retry_at then
+        if not passive then notice(_("生成失败，请稍后再试"))end
+        return false
+    end
+    local request={key=key,show=not passive}
+    if request.show then notice(_("正在准备这本书的问题…"))end
     owner.ai_request=request
     if passive then options.set("critter_ai_day",day)end
     local idx=tonumber(context.chapter_idx)
@@ -177,11 +185,21 @@ function M.request(owner,_force,passive)
                 end
             end
         end
-        if #items==0 then owner.ai_retry_at=os.time()+60;return end
+        if #items==0 then
+            owner.ai_retry_at=os.time()+60
+            if request.show then notice(_("未能生成阅读问题，请稍后再试"))end
+            return
+        end
         owner.ai_retry_at=nil
         if not M.cache[key] then M.order[#M.order+1]=key end
         M.cache[key]={items=items,next=1}
         while #M.order>8 do M.cache[table.remove(M.order,1)]=nil end
+        local Window=package.loaded["moonflow_home.talk_window"]
+        if request.show and owner.active and owner.slot and not (Window and Window.current)
+                and not require("ui.exit_windows").exiting then
+            local first=items[1]
+            if M.show(owner,first)then M.cache[key].next,M.cache[key].previous=2,first.opener end
+        end
     end
     local ok,handle=pcall(function()
         return AI.jsonExtract(M.prompt(context,owner.facts or{},queue and queue.previous),

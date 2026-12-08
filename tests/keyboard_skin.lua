@@ -30,9 +30,9 @@ check("default-skin-and-keeps-keyboard-actions-and-candidate-strip",function()
     local Skin=require("moonflow_home.keyboard_skin")
     local original=VK.addKeys
     saved.keyboard_skin="steel_blue"
-    assert(Skin.install() and VK.addKeys~=original)
+    assert(Skin.install() and VK.addKeys==original)
     VK:addKeys()
-    assert(VK.key.flash_keyboard==false)
+    assert(VK.key.flash_keyboard==true)
     saved.keyboard_skin_v2="steel_blue"
     assert(Skin.install() and VK.addKeys~=original)
     local hook=VK.addKeys
@@ -126,9 +126,9 @@ check("bitmap-skin-applies-after-candidate-install-without-decoding-images",func
     assert(Skin.install())
     VK:initLayer()
     assert(VK.layout[1][1]==VK.strip and VK.frame[1][2]==VK.center)
-    assert(VK.cap[1][2]==VK.label and VK.cap.background==nil)
+    assert(VK.cap[1]==VK.label and VK.cap.background==250)
     assert(constructed==0 and VK.layout[2][1].flash_keyboard==false)
-    local art=VK.cap[1][1]
+    local art=VK.frame[1][1]
     art:paintTo({},0,0);art:paintTo({},0,0);assert(constructed==1)
     art:free();assert(not art.image)
     Assets.catalog=original_catalog

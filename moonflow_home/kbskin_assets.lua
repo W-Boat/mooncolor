@@ -3,9 +3,8 @@ local M={}
 local aspects={1,1.3,1.7,2.2,3,4.2,6,8.5,12}
 local suffixes={"1_0","1_3","1_7","2_2","3_0","4_2","6_0","8_5","12_0"}
 
-function M.catalog()
-    local root=require("moonflow_home.paths").userRoot().."/keyboard-skins/"
-    local themes={}
+local function loadCatalog(root,themes)
+    themes=themes or {}
     local file=io.open(root.."themes.tsv","rb")
     if not file then return themes end
     -- Fixed format and bounded read. The manifest contains labels and filenames only.
@@ -27,6 +26,12 @@ function M.catalog()
         end
     end
     return themes
+end
+
+function M.catalog()
+    local Paths=require("moonflow_home.paths")
+    local themes=loadCatalog(Paths.getPluginDir().."moonflow_home/keyboard-skins/")
+    return loadCatalog(Paths.userRoot().."/keyboard-skins/",themes)
 end
 
 local function nearestAspect(w,h)

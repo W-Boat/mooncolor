@@ -1,13 +1,13 @@
 # moonflow
 
-月读的可选扩展，提供像素读书伴侣、底栏、阅读热力图、键盘皮肤和彩屏状态栏。当前版本 **3.6.13**。
+月读的可选扩展，提供像素读书伴侣、底栏、阅读热力图、键盘皮肤和彩屏状态栏。当前版本 **3.6.14**。
 
 ## 安装
 
-在 [GitHub Releases](https://github.com/W-Boat/moonflow/releases/tag/v3.6.13) 选择安装包。
+在 [GitHub Releases](https://github.com/W-Boat/moonflow/releases/tag/v3.6.14) 选择安装包。
 
-- **联合安装包** `moonflow-liferestart-3.6.13-install.zip` 包含 Moonflow 和《人生重开》。首次安装游戏或遇到「没有可用的引擎实现」时，使用这个包，同时安装或替换 `moonflow.koplugin` 和 `liferestart.koplugin`。
-- **单插件更新包** `moonflow.koplugin-3.6.13.zip` 用于只安装或更新 Moonflow。
+- **联合安装包** `moonflow-liferestart-3.6.14-install.zip` 包含 Moonflow 和《人生重开》。首次安装游戏或遇到「没有可用的引擎实现」时，使用这个包，同时安装或替换 `moonflow.koplugin` 和 `liferestart.koplugin`。
+- **单插件更新包** `moonflow.koplugin-3.6.14.zip` 用于只安装或更新 Moonflow。
 
 退出 KOReader，将所需的插件目录放进 KOReader 的 `plugins/`，再重启。
 
@@ -17,7 +17,7 @@
 
 「彩屏状态栏」可分别设置桌面顶栏的背景与文字、图标颜色，支持预设和 HEX 色值。对比度不足时自动采用清晰的黑字或白字，灰阶设备使用月读原状态栏。
 
-在 **moonflow → 输入法外观** 选择「雪线蓝」「纸白」「松绿」「暖砂」或「雾紫」，可用「试用键盘」体验。皮肤使用无描边的浅色键帽和色块功能键，启用时跳过逐键闪烁。未设置皮肤时使用纯色雪线蓝，已选择的皮肤会保留。切换后重新打开输入框即可生效。
+在 **moonflow → 输入法外观** 选择「雪线蓝（装饰）」「雪线蓝（纯色）」「纸白」「松绿」「暖砂」或「雾紫」，可用「试用键盘」体验。皮肤使用无描边的浅色键帽和色块功能键，启用时跳过逐键闪烁。未设置皮肤时使用原生键盘，已选择的皮肤会保留。切换后重新打开输入框即可生效。
 
 有 kbskin 原包的读者可运行 `python tests/prepare_kbskin.py kbskin.koplugin.zip keyboard-skins.zip`，将结果解压到 KOReader 的 `.moon/moonflow/`。重新打开「输入法外观」即可选择导入主题和配置底纹、装饰栏、贴纸。素材署名为小红书 @番茄大王。若同时安装了独立 kbskin，请关闭其换肤开关后使用 Moonflow 导入主题。
 

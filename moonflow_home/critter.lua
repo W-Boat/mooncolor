@@ -176,8 +176,20 @@ function M:requestFacts()
         local previous=self.phrase
         self.facts=Companion.prepare(facts,true)
         local next=Companion.phrase(self.facts,false)
-        if not previous or not next or previous.text~=next.text or previous.sub~=next.sub or previous.mood~=next.mood then self:refresh()end
-        if O.get("critter_ai")and O.get("critter_ai_auto")then require("moonflow_home.reading_ai").request(self,false,true)end
+        if not previous or not next or previous.mood~=next.mood then
+            self:refresh()
+        elseif previous.text~=next.text or previous.sub~=next.sub then
+            self.phrase=next
+            self.bubble:setSpeech(next.text,next.sub)
+            self:dirty()
+        end
+        if O.get("critter_ai")and O.get("critter_ai_auto")and O.get("critter_ai_day")~=os.date("%Y-%m-%d")then
+            local UI=require("ui/uimanager")
+            local defer=UI.tickAfterNext or UI.nextTick
+            defer(UI,function()
+                if self.active and self.generation==generation then require("moonflow_home.reading_ai").request(self,false,true)end
+            end)
+        end
     end)
 end
 function M:onActivate()

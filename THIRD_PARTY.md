@@ -9,6 +9,8 @@ kbskin v2.1.0 credits 小红书 @番茄大王. Moonflow's importer reads PNG
 assets and a plain-text catalog prepared from a reader-provided archive.
 Moonflow's distribution contains its own importer and renderer. The kbskin
 code, dictionary and original bitmaps are supplied locally by the reader.
+The built-in Snowline Blue decoration contains Moonflow-drawn replacement
+bitmaps only, in a format compatible with the importer.
 
 ## SimpleUI / Tiny Critter
 

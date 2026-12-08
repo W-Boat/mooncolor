@@ -33,14 +33,16 @@ end)
 check("ai-reuses-moon-context-and-refills-only-after-ten-questions",function()
     O.set("critter_ai",true);Reading.capture({},snapshot)
     assert(Reading.snapshot.title=="月读真实书名"and Reading.snapshot.percent==45)
-    assert(Reading.request(c,false));assert(request_count==1 and Window.current)
+    assert(Reading.request(c,false));assert(request_count==1 and not Window.current)
     assert(prompt.title=="月读真实书名"and prompt.current_page:find("已经相遇",1,true)and prompt.prior_chapter_summaries=="仅2至3章的摘要")
     local batch={questions={}}
     for i=1,10 do
         batch.questions[i]={opener=payload.opener..i,mood=payload.mood,options=payload.options}
     end
     pending(batch)
-    for i=1,10 do
+    assert(Window.current and Reading.cache[next(Reading.cache)].next==2)
+    Window.close()
+    for i=2,10 do
         assert(Reading.request(c,true)and request_count==1)
         local dialog=assert(Window.current)
         assert(#dialog.lay.rows==3)
@@ -50,7 +52,7 @@ check("ai-reuses-moon-context-and-refills-only-after-ten-questions",function()
     local count=request_count
     assert(not Reading.request(c,true)and request_count==count)
     pending(batch)
-    assert(Reading.request(c,false)and request_count==count)
+    assert(Window.current and request_count==count)
     Window.close()
 end)
 check("ai-daily-cap-survives-module-reload-and-cancellation-is-owner-scoped",function()

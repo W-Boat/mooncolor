@@ -39,17 +39,24 @@ local function read(ctx,alive,callback)
     local UI=require("ui/uimanager")
     local revision=M.revision
     local function live()return alive()and revision==M.revision end
-    local function tick(fn)UI:nextTick(function()if live()then fn()end end)end
-    local scope,source_key,daily,stats
+    local defer=UI.tickAfterNext or UI.nextTick
+    local function tick(fn)defer(UI,function()if live()then fn()end end)end
+    local scope,source_key,daily,stats,memo,scope_key
     tick(function()
         local ok,err=pcall(function()
             scope=scopeOf(ctx);source_key=tostring((ctx.source or(ctx.desktop and ctx.desktop.source)or{}).id)
             stats=require("book.stats_db")
             -- Reuse Moon's own already-collected table. Full history is needed
             -- for the exact longest streak; only this opt-in component requests it.
-            local memo=ctx.stats_memo
-            daily=memo and memo.scope_key==keyOf(scope)and memo.daily or nil
-            if not daily then daily=scope and stats.dailyBySource(scope)or{}end
+            memo=ctx.stats_memo
+            scope_key=keyOf(scope)
+            daily=memo and memo.scope_key==scope_key and memo.daily or nil
+            if not daily then
+                daily=scope and stats.dailyBySource(scope)or{}
+                if memo and scope and (not memo.scope_key or memo.scope_key==scope_key)then
+                    memo.scope_key,memo.daily=scope_key,daily
+                end
+            end
         end)
         if not ok then callback(nil,tostring(err));return end
         tick(function()
@@ -76,22 +83,36 @@ local function read(ctx,alive,callback)
                 f.streak,f.longest_streak=streak,longest
                 local midnight=os.time{year=now.year,month=now.month,day=now.day,hour=0}
                 local tomorrow=os.time{year=now.year,month=now.month,day=now.day+1,hour=0}
-                if scope then
-                    if stats.periodSummary then f.today_pages=stats.periodSummary(scope,midnight,tomorrow).pages end
-                    if stats.finishedCountSince then f.books_year=stats.finishedCountSince(scope,os.time{year=now.year,month=1,day=1,hour=0})end
-                else f.today_pages,f.books_year=0,0 end
-                local ok,book=pcall(require("moonflow_home.vendor.book").current,os.time(),ctx)
-                if ok then f.book=book end
-                f.stats_fresh=true
+                if scope and stats.periodSummary then f.today_pages=stats.periodSummary(scope,midnight,tomorrow).pages
+                elseif not scope then f.today_pages=0 end
                 return f
             end)
-            if not live()then return end
             if not ok then callback(nil,tostring(facts));return end
-            -- At most one snapshot per enabled source, clear on a data event.
-            local count=0;for _ in pairs(M.cache)do count=count+1 end
-            if not M.cache[source_key]and count>=4 then M.cache={}end
-            M.cache[source_key]={day=os.date("%Y-%m-%d"),facts=facts};M.last=facts
-            callback(facts)
+            tick(function()
+                local ok,err=pcall(function()
+                    local year=os.date("*t").year
+                    if memo and memo.scope_key==scope_key and memo.finished_year_for==year then
+                        facts.books_year=memo.finished_year
+                    elseif scope and stats.finishedCountSince then
+                        facts.books_year=stats.finishedCountSince(scope,os.time{year=year,month=1,day=1,hour=0})
+                        if memo and memo.scope_key==scope_key then
+                            memo.finished_year_for,memo.finished_year=year,facts.books_year
+                        end
+                    elseif not scope then facts.books_year=0 end
+                end)
+                if not ok then callback(nil,tostring(err));return end
+                tick(function()
+                    local readable,book=pcall(function()
+                        return require("moonflow_home.vendor.book").current(os.time(),ctx)
+                    end)
+                    if readable then facts.book=book end
+                    facts.stats_fresh=true
+                    local count=0;for _ in pairs(M.cache)do count=count+1 end
+                    if not M.cache[source_key]and count>=4 then M.cache={}end
+                    M.cache[source_key]={day=os.date("%Y-%m-%d"),facts=facts};M.last=facts
+                    callback(facts)
+                end)
+            end)
         end)
     end)
 end

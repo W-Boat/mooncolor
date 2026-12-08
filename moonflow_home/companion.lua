@@ -74,10 +74,11 @@ function M.prepare(facts,device)
 end
 function M.phrase(facts,force)
     return Store.transaction(function()
-        local opts,signature=phraseOptions()
         local now=os.time();local last=M.shown
         if not force and last and last.phrase and last.phrase.idle then return last.phrase end
         local holding=last and last.sticky and now-last.at<1200
+        if not force and holding then return last.phrase end
+        local opts,signature=phraseOptions()
         if not force and not holding and Settings.reactionsOn()then
             local reaction=Reactions.peek()
             local line=reaction and require("moonflow_home.vendor.reaction_lines").pick(reaction.kind,reaction.data,Mood.tier(Mood.read().score),Settings.pick())
@@ -86,7 +87,6 @@ function M.phrase(facts,force)
         local token=(facts.streak_record or facts.streak_milestone)and(os.date("%Y-%m-%d")..":"..tostring(facts.streak))or nil
         local due=token and Store:get("simpleui_critter_celebrated")~=token
         if not force and last and now-last.at<1200 then
-            if holding then return last.phrase end
             if last.signature==signature and not due then
                 local kept=Phrases.refresh(last.phrase,facts)
                 if kept then M.shown.phrase=kept;return kept end
