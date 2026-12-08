@@ -26,32 +26,31 @@ check("statusbar-color-is-scoped-and-gray-follows-moon",function()
     screen.isColorEnabled=previous_color
 end)
 
-check("life-journal-play-restore-and-finish",function()
-    local Life=require("moonflow_home.life_journal")
-    local picks=Life.offer(function()return 1 end)
-    assert(picks[1]==1 and picks[2]==2 and picks[3]==3)
-    local state=Life.new(picks[1],function()return 1 end)
-    assert(Life.valid(state) and not Life.step(state,0))
-    local locked=Life.new(1,function()return 1 end)
-    assert(Life.step(locked,1) and Life.step(locked,1))
-    assert(not Life.step(locked,1) and locked.turn==3)
-    while Life.event(state)do
-        local event=Life.event(state)
-        for index,choice in ipairs(event[3])do
-            if Life.canChoose(state,choice) then assert(Life.step(state,index));break end
-        end
-        assert(Life.valid(state))
-    end
-    assert(#state.log==11 and Life.ending(state) and not Life.step(state,1))
-    local game=require("moonflow_home.life_screen")
-    saved.life_journal=state
-    local view=game.open()
-    assert(view.state==state and view.mode=="play")
-    view.history=#state.log
-    view:change("history")
-    view:change("restart")
-    view:close()
-    assert(game.open()~=view)
-    game.open():close()
-    saved.life_journal=nil
+check("life-restart-opens-browser-and-falls-back-to-qr",function()
+    local game=require("moonflow_home.life_restart")
+    local old_open,old_can=Device.openLink,Device.canOpenLink
+    local qr="ui.themes.widgets.qr"
+    local old_qr=package.loaded[qr]
+    local opened,shown,returned
+    package.loaded[qr]={new=function(_,opts)
+        shown=opts
+        return {show=function()end}
+    end}
+    Device.canOpenLink=function()return true end
+    Device.openLink=function(_,url)opened=url;return true end
+    local function leave()returned=true end
+    game.open(leave)
+    assert(opened==game.url and returned and not shown)
+    returned=nil
+    Device.openLink=function()return false end
+    game.open(leave)
+    assert(shown.text==game.url and not returned)
+    shown.close_callback()
+    assert(returned)
+    Device.canOpenLink=function()return false end
+    shown=nil
+    game.open()
+    assert(shown.title==game.title and not shown.close_callback)
+    Device.openLink,Device.canOpenLink=old_open,old_can
+    package.loaded[qr]=old_qr
 end)

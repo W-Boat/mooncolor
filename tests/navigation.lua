@@ -130,11 +130,11 @@ check("settings-and-main-only-expose-requested-features",function()
     assert(#sections[4].rows==1 and #sections[5].rows==2)
     assert(#desc.provides.home_widgets==3 and not package.loaded["moonflow_home.critter"])
     local life=desc.provides.home_widgets[3]
-    assert(life.id=="ext.moonflow.life_journal" and not package.loaded["moonflow_home.life_screen"])
+    assert(life.id=="ext.moonflow.life_journal" and not package.loaded["moonflow_home.life_restart"])
     local card=require("moonflow_home.life_home"):new()
     local size=card:heightRange()
     local slot=card:build({}, {width=600,height=size.height})
-    assert(slot:getSize().h==size.height and not package.loaded["moonflow_home.life_screen"])
+    assert(slot:getSize().h==size.height and not package.loaded["moonflow_home.life_restart"])
     slot:free()
     assert(desc.provides.features.panel=="moonflow_home.copilot")
     local sheet=require("ui.themes.widgets.list");local new=sheet.new;local choice

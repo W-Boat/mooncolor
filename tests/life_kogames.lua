@@ -1,4 +1,4 @@
-check("real-game-lobby-pin-launch-save-and-return",function()
+check("real-game-lobby-pin-launch-and-return",function()
     package.path=KOGAMES_ROOT.."/?.lua;"..package.path
     local Registry=require("kogames.registry")
     local Lobby=require("kogames.lobby")
@@ -24,17 +24,16 @@ check("real-game-lobby-pin-launch-save-and-return",function()
     lobby:show()
     assert(shown.cards.items[1].title==def.title and shown.cards.items[1].pin.on)
     assert(Launcher.picks("moon",1)[1]==def)
-    local Life=require("moonflow_home.life_journal")
-    saved.life_journal=Life.new(1)
-    local previous=saved.life_journal
+    local game=require("moonflow_home.life_restart")
+    local original=game.open
+    local leave
+    game.open=function(on_exit)leave=on_exit end
     shown.cards.items[1].callback()
-    local game=require("moonflow_home.life_screen")
-    local view=game.open()
-    assert(closed and view.state==previous and type(view.on_exit)=="function")
+    assert(closed and type(leave)=="function")
     shown=nil
-    view:close()
+    leave()
     assert(shown and shown.cards.items[1].title==def.title)
+    game.open=original
     lobby:togglePin(id)
     assert(not lobby:pinned()[id])
-    saved.life_journal=nil
 end)

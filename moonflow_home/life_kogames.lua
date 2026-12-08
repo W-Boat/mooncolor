@@ -1,4 +1,4 @@
--- Adapter for ko-games 1.x. Keep the game and its save in Moonflow.
+-- Preserve the existing registry ID so pinned entries survive the upgrade.
 local M={}
 local ID="moonflow_life_journal"
 local MODULE="kogames.games."..ID..".main"
@@ -16,11 +16,11 @@ function M.attach()
     local art=require("moonflow_home.paths").getPluginDir()..ART
     package.preload[MODULE]=function()
         return {
-            id=ID,title=_("人生岔路"),tier="A",desc=_("离线文字游戏"),
+            id=ID,title=_("人生重开模拟器"),tier="A",desc=_("原版网页 · 浏览器或扫码"),
             new=function(ctx)
                 return {start=function()
                     ctx.host:closeScreen()
-                    require("moonflow_home.life_screen").open(function()ctx:exit()end)
+                    require("moonflow_home.life_restart").open(function()ctx:exit()end)
                 end}
             end,
         }
