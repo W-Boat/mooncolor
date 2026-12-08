@@ -7,12 +7,12 @@ M.modes={
     {"hours","星期 × 时段","按星期和小时查看常读时段"},
     {"bars","小时柱图","按小时比较阅读时长"},
 }
-local defaults={critter="suey",critter_side="left",critter_goal=15,critter_annual_goal=12,critter_align="center",critter_scale=100,
+local defaults={role_chat=false,bookends_managed=false,ime_clean_style="native",critter="suey",critter_side="left",critter_goal=15,critter_annual_goal=12,critter_align="center",critter_scale=100,
     critter_font="pixel",critter_detail_font="pixel",critter_text_size=100,critter_detail_size=100,critter_text_bold=true,critter_detail_bold=false,
     critter_panel=false,critter_panel_side="left",critter_panel_align="center",critter_panel_scale=100,
     critter_ai=false,critter_ai_auto=false,critter_ai_day="",critter_moon_goal=false,
     heatmap_mode="calendar",heatmap_weeks=12,heatmap_scale=100,heatmap_legend=true}
-local allowed={critter_side={left=true,right=true},critter_align={left=true,center=true,right=true},
+local allowed={ime_clean_style={native=true,white=true,theme=true},critter_side={left=true,right=true},critter_align={left=true,center=true,right=true},
     critter_panel_side={left=true,right=true},critter_panel_align={left=true,center=true,right=true},
     heatmap_mode={calendar=true,hours=true,bars=true}}
 local ranges={critter_goal={0,1440},critter_annual_goal={0,10000},critter_scale={50,200},critter_panel_scale={50,200},

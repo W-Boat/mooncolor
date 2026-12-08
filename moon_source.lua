@@ -49,6 +49,37 @@ local function entries(desktop)
                         Heatmap.settings(Heatmap.refreshVisible,desktop)
                     end}end,
             }},
+            {title=_("阅读扩展"),rows={
+                function(width)
+                    local O=require("moonflow_home.options")
+                    return row{width=width,title=_("与书中角色对话"),icon="chat",
+                        subtitle=_("阅读快捷面板和 X-Ray 人物详情，使用月读 AI"),
+                        toggle=O.get("role_chat"),callback=function()
+                            local enable=not O.get("role_chat")
+                            if O.set("role_chat",enable)then
+                                if enable then Engine.attachRoleChat()end
+                                if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+                            end
+                        end}
+                end,
+                function(width)return require("moonflow_home.bookends").row(width,desktop)end,
+                function(width)
+                    local O=require("moonflow_home.options")
+                    return require("moonflow_home.choice").row{width=width,title=_("月读输入法候选栏"),
+                        icon="keyboard",subtitle=_("仅在启用月读输入法时生效"),
+                        current=O.get("ime_clean_style"),
+                        items={{value="native",text=_("月读原样式")},{value="white",text=_("纯白平面")},
+                            {value="theme",text=_("跟随月读主题")}},
+                        on_select=function(style)
+                            if O.set("ime_clean_style",style)then
+                                if style~="native"then Engine.attachIME()end
+                                if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+                            end
+                        end}
+                end,
+                function(width)return row{width=width,title=_("正文样式"),icon="format_quote",chevron=false,
+                    subtitle=_("从阅读快捷面板预览。按章书可为单本书设置样式。")}end,
+            }},
             {title=_("版本与维护"),rows={
                 function(width)return row{width=width,title=_("当前版本"),status=Engine.VERSION,chevron=false}end,
                 function(width)return row{width=width,title=_("检查更新"),icon="system_update",

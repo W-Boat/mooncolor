@@ -106,6 +106,9 @@ function M.open(ctx,owner)
         end)
     end)
     if ui and ui.document then
+        local O=require("moonflow_home.options")
+        if O.get("role_chat")then add("与书中角色对话","chat",function()require("moonflow_home.role_chat").pick(ui)end)end
+        add("正文样式","format_quote",function()require("moonflow_home.reading_style").open(ui)end)
         local ok,registry=pcall(require,"features.panel.actions.registry")
         if ok then
             local reader=require("features.panel.reader")
@@ -126,6 +129,17 @@ end
 function M.actions()
     return {
         {id="copilot",title=_("伴侣的阅读副驾驶"),icon="pets",scope="reader",run=function(ctx)M.open(ctx)end},
+        {id="bookends",title=_("Bookends 页眉页脚"),icon="view_agenda",scope="reader",run=function(ctx)
+            require("moonflow_home.bookends").open(ctx.ui)
+        end},
+        {id="reading_style",title=_("正文样式"),icon="format_quote",scope="reader",run=function(ctx)
+            require("moonflow_home.reading_style").open(ctx.ui)
+        end},
+        {id="role_chat",title=_("与书中角色对话"),icon="chat",scope="reader",
+            available=function()return require("moonflow_home.options").get("role_chat")end,
+            run=function(ctx)
+                if require("moonflow_home.options").get("role_chat")then require("moonflow_home.role_chat").pick(ctx.ui)end
+            end},
     }
 end
 return M

@@ -1,0 +1,134 @@
+local Style=require("moonflow_home.reading_style")
+local Role=require("moonflow_home.role_chat")
+check("chapter styling keeps original text and DOM outside marked plain paragraphs",function()
+    local html='<html><head><style>x</style></head><body><p>普通正文。</p><p>【聊天】甲：你好</p>'
+        ..'<p>【系统提示】发现装备</p><p>“去吧。”</p><p id="a">原有排版</p>'
+        ..'<pre><p>【系统提示】代码示例</p></pre><!-- <p>【系统提示】注释</p> -->'
+        ..'<p>【系统提示】&lt;保留&gt;</p></body></html>'
+    local marked,n=Style.transform(html,"marked")
+    assert(n==3 and marked:find('border:',1,true))
+    assert(marked:gsub(' style="[^"]+"','')==html)
+    local quoted,m=Style.transform(html,"quotes")
+    assert(m==4 and quoted:gsub(' style="[^"]+"','')==html)
+    assert(Style.classify(" 　【弹幕】加油","marked")=="note")
+    assert(not Style.classify("前文【系统提示】","quotes"))
+    assert(not Style.classify("“你好”他说","quotes"))
+end)
+check("chapter variants reuse disk cache and respect Moon's existing variant",function()
+    local folder=TEST_SETTINGS.."/story"
+    host_mkdir(folder)
+    local path=folder.."/1.html"
+    local f=assert(io.open(path,"wb"));f:write("<html><body><p>【系统提示】完成</p></body></html>");f:close()
+    local lfs=require("libs/libkoreader-lfs")
+    local attr=lfs.attributes
+    lfs.attributes=function(file,field)
+        if field then return attr(file,field)end
+        local fd=io.open(file,"rb");if not fd then return nil end
+        local size=fd:seek("end");fd:close()
+        return {mode="file",size=size,modification=1}
+    end
+    local target=assert(Style.generate(path,"marked"))
+    assert(target~=path and Style.generate(path,"marked")==target)
+    local paths=require("utils.paths")
+    local extension=package.loaded["utils.extension"]
+    local origin=paths.chapterOrigin
+    paths.chapterOrigin=function(file)return file end
+    local variants
+    local native
+    package.loaded["utils.extension"]={POINTS={["reader.chapter_variant"]=true,["note.chapter_variants"]=true},
+        call=function()return native end,add=function(_,fn)variants=fn end}
+    Style.attach(function(object,key,value)object[key]=value end)
+    assert(paths.chapterOrigin(target)==path and variants({},path)[1]==target)
+    local id={source_id="local",stable_id="story"}
+    saved.reading_styles={["5:localstory"]="marked"}
+    assert(package.loaded["utils.extension"].call("reader.chapter_variant",id,1,path)==target)
+    native="moon-bilingual.html"
+    assert(package.loaded["utils.extension"].call("reader.chapter_variant",id,1,path)==native)
+    saved.reading_styles=nil
+    paths.chapterOrigin=origin
+    package.loaded["utils.extension"]=extension
+    lfs.attributes=attr
+end)
+check("role chat sends only bounded read context and drops canceled replies",function()
+    local mods={"reader.session","reader.context","ai","json","ui.themes.widgets.text_viewer","ui/network/manager"}
+    local old={}
+    for _,name in ipairs(mods)do old[name]=package.loaded[name]end
+    local doc={}
+    local ui={document=doc}
+    local session={identity={source_id="local",stable_id="story",chapter_idx=3,book={title="示例书"}}}
+    package.loaded["reader.session"]={current=function()return session end}
+    package.loaded["reader.context"]={visibleText=function()return "当前页：道别。",9 end,
+        priorText=function(_,page,limit)assert(page==9 and limit==1500);return "前文：初遇。"end}
+    local material,callback,calls,cancelled= nil,nil,0,0
+    package.loaded.json={encode=function(value)material=value;return "encoded"end}
+    package.loaded["ui/network/manager"]={is_wifi_on=true}
+    package.loaded.ai={isConfigured=function()return true end,
+        priorSummaries=function(_,index,n)assert(index==3 and n==2);return "前章摘要"end,
+        chat=function(messages,opts,cb)
+            assert(opts.max_tokens==300 and #messages<=9)
+            calls=calls+1;callback=cb;return {cancel=function()cancelled=cancelled+1 end}
+        end}
+    package.loaded["ui.themes.widgets.text_viewer"]={new=function(_,opts)
+        return {show=function()end,close=function()opts.close_callback()end}
+    end}
+    Role.start(ui,{name="甲",aliases={"小甲"},description="未读结局"},"采访")
+    local chat=assert(Role.active)
+    assert(calls==0 and Role.ask(chat,"你怎么看？") and not Role.ask(chat,"重复"))
+    assert(material.character=="甲" and not material.description and material.passages:find("初遇",1,true))
+    callback("我记得那次初遇。")
+    assert(#chat.turns==2)
+    assert(Role.ask(chat,"后来你说了什么？"))
+    Role.cancel(ui)
+    callback("迟到结果")
+    assert(cancelled==1 and not Role.active and #chat.turns==2)
+    for _,name in ipairs(mods)do package.loaded[name]=old[name]end
+end)
+check("Bookends version gate and reversible Moon toolbar takeover",function()
+    local B=require("moonflow_home.bookends")
+    local O=require("moonflow_home.options")
+    local old=package.loaded.pluginloader
+    local original=G_reader_settings
+    local restored,stopped=0,0
+    local bars={stopClock=function()stopped=stopped+1 end,startClock=function()restored=restored+1 end,
+        applyPreferences=function()end}
+    local ui={document={},view={view_modules={book_bars=bars}}}
+    local instance={enabled=true,ui=ui,buildMainMenu=function()return {}end,markDirty=function()end}
+    local entry={name="bookends",version="5.30.0"}
+    package.loaded.pluginloader={enabled_plugins={entry},getPluginInstance=function()return instance end}
+    assert(not B.status(ui))
+    entry.version="5.31.0"
+    assert(B.status(ui)==instance)
+    O.set("bookends_managed",true)
+    B.sync(ui)
+    assert(ui.view.view_modules.book_bars==nil and stopped==1)
+    B.sync(ui)
+    assert(stopped==1)
+    instance.enabled=false
+    B.sync(ui)
+    assert(ui.view.view_modules.book_bars==bars and restored==1)
+    O.set("bookends_managed",false)
+    package.loaded.pluginloader=old
+    G_reader_settings=original
+end)
+check("IME appearance is confined to Moon candidate strip and keeps original cells",function()
+    local name="features.ime.strip"
+    local previous=package.loaded[name]
+    local O=require("moonflow_home.options")
+    local Strip={}
+    function Strip:new(opts)return setmetatable(opts,{__index=self})end
+    function Strip:paintTo()end
+    package.loaded[name]=Strip
+    local Style=require("moonflow_home.ime_style")
+    Style.install(function(object,key,value)object[key]=value end)
+    assert(Strip:new{}.paintTo==Strip.paintTo)
+    O.set("ime_clean_style","white")
+    local word={role=1,w=48,callback=function()end,tw={
+        getSize=function()return {w=20,h=10}end,paintTo=function()end,
+    }}
+    local strip=Strip:new{dimen={w=90,h=22},gap=1,cells={{w=20},word,{w=20}}}
+    local bb=Kit.canvas()
+    strip:paintTo(bb,0,0)
+    assert(bb.ops[1].w==90 and word.dimen.x==21 and word.callback)
+    O.set("ime_clean_style","native")
+    package.loaded[name]=previous
+end)

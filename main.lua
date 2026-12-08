@@ -32,11 +32,25 @@ function Moonflow:onReaderReady()
     if Engine.attachSidebar then Engine.attachSidebar()end
     require("moonflow_home.panel").attach(false)
     require("moonflow_home.session").open(self.ui)
+    if require("moonflow_home.options").get("bookends_managed")then
+        require("moonflow_home.bookends").readerReady(self.ui)
+    end
 end
-function Moonflow:onSuspend()local S=package.loaded["moonflow_home.session"];if S then S.pause()end end
+local function closeRoleChat(ui)
+    local chat=package.loaded["moonflow_home.role_chat"]
+    if chat then chat.cancel(ui)end
+end
+function Moonflow:onSuspend()
+    closeRoleChat(self.ui)
+    local S=package.loaded["moonflow_home.session"];if S then S.pause()end
+end
 function Moonflow:onResume()local S=package.loaded["moonflow_home.session"];if S then S.resume()end end
-function Moonflow:onCloseDocument()local S=package.loaded["moonflow_home.session"];if S then S.close(self.ui)end end
+function Moonflow:onCloseDocument()
+    closeRoleChat(self.ui)
+    local S=package.loaded["moonflow_home.session"];if S then S.close(self.ui)end
+end
 function Moonflow:onExit()
+    closeRoleChat(self.ui)
     local S=package.loaded["moonflow_home.session"];if S then S.close(self.ui)end
     local W=package.loaded["moonflow_home.talk_window"];if W then W.close()end
 end

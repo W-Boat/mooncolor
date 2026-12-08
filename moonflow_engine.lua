@@ -41,6 +41,13 @@ function Engine.install()
         require("moonflow_home.paths").userRoot()
         require("moonflow_nav").install(Engine,assign)
         require("moonflow_home.statusbar").install(Engine,assign)
+        local ok,Ext=pcall(require,"utils.extension")
+        if ok and Ext.POINTS and Ext.POINTS["reader.chapter_variant"] then
+            require("moonflow_home.reading_style").attach(assign)
+        end
+        local options=require("moonflow_home.options")
+        if options.get("role_chat")then Engine.attachRoleChat()end
+        if options.get("ime_clean_style")~="native"then Engine.attachIME()end
         require("moonflow_home.panel").attach(require("moonflow_home.options").get("critter_panel"))
     end)
     if not ok then
@@ -50,6 +57,14 @@ function Engine.install()
     end
     Engine.installed,Engine.error=true,nil
     return true
+end
+function Engine.attachIME()
+    if Engine.ime_attached then return end
+    Engine.ime_attached=require("moonflow_home.ime_style").install(function(object,key,value)object[key]=value end)
+end
+function Engine.attachRoleChat()
+    if Engine.role_chat_attached then return end
+    Engine.role_chat_attached=require("moonflow_home.role_chat").attach(function(object,key,value)object[key]=value end)
 end
 function Engine.refresh(desktop)
     if not desktop or desktop.closed then return end
