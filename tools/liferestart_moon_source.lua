@@ -12,8 +12,11 @@ moon_source.lua — 月读（moon reader）扩展入口
 --]]
 
 local PLUGIN_DIR = ((debug.getinfo(1, "S").source:sub(2):match("(.*)[/\\]")) or "")
-if PLUGIN_DIR ~= "" and not package.path:find(PLUGIN_DIR .. "/?.lua", 1, true) then
-    package.path = PLUGIN_DIR .. "/?.lua;" .. PLUGIN_DIR .. "/?/init.lua;" .. package.path
+if PLUGIN_DIR ~= "" then
+    local init_path = PLUGIN_DIR .. "/?/init.lua"
+    if not package.path:find(init_path, 1, true) then
+        package.path = init_path .. ";" .. package.path
+    end
 end
 
 local function build_card(ctx,w,h)

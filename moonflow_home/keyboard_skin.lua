@@ -75,7 +75,7 @@ local function apply(kb,theme,saved)
 end
 
 function M.install()
-    if not selected(settings()[SETTING]) or M.installed then return true end
+    if not selected(settings()[SETTING] or "steel_blue") or M.installed then return true end
     local ok,keyboard=pcall(require,"ui/widget/virtualkeyboard")
     if not ok or type(keyboard.addKeys)~="function" then return false end
     -- Moon replaces the candidate row inside addKeys, using the original tree.
@@ -85,7 +85,7 @@ function M.install()
     keyboard[method]=function(self,...)
         local result=build(self,...)
         local saved=settings()
-        local theme=selected(saved[SETTING])
+        local theme=selected(saved[SETTING] or "steel_blue")
         local kbskin_active=keyboard._kbskin_hooked and G_reader_settings
             and G_reader_settings:isTrue("kbskin_enabled")
         if theme and not kbskin_active then
@@ -119,7 +119,7 @@ function M.rows()
             for id,theme in pairs(imported)do extra[#extra+1]={text=theme.label,value=id}end
             table.sort(extra,function(a,b)return a.text==b.text and a.value<b.value or a.text<b.text end)
             for _,item in ipairs(extra)do items[#items+1]=item end
-            local current=settings()[SETTING]
+            local current=settings()[SETTING] or "steel_blue"
             if not selected(current)then current="native"end
             local opts={width=width,title=_("键盘皮肤"),items=items,current=current,on_select=choose}
             if Row.choice then return Row.choice(opts)end

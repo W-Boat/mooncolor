@@ -1,4 +1,4 @@
-check("skin-is-opt-in-and-keeps-keyboard-actions-and-candidate-strip",function()
+check("default-skin-and-keeps-keyboard-actions-and-candidate-strip",function()
     local name="ui/widget/virtualkeyboard"
     local keyboard=package.loaded[name]
     local renderer=package.loaded["ui/widget/imagewidget"]
@@ -30,7 +30,9 @@ check("skin-is-opt-in-and-keeps-keyboard-actions-and-candidate-strip",function()
     local Skin=require("moonflow_home.keyboard_skin")
     local original=VK.addKeys
     saved.keyboard_skin="steel_blue"
-    assert(Skin.install() and VK.addKeys==original) -- Legacy skin must not re-enable itself.
+    assert(Skin.install() and VK.addKeys~=original)
+    VK:addKeys()
+    assert(VK.key.flash_keyboard==false)
     saved.keyboard_skin_v2="steel_blue"
     assert(Skin.install() and VK.addKeys~=original)
     local hook=VK.addKeys
