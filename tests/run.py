@@ -59,6 +59,7 @@ BB.new=BB.new or function()
 end
 BB.Color8=function(v)assert(type(v)=="number"and v>=0 and v<=255,"RGB leaked to gray");return v end
 saved={navbar_labels=false,navbar_style="line",auto_update_check=true};saves=0
+saved.loading_screen=false
 local Settings=require("utils.settings")
 Settings.getSource=function(id)if id=="ext.mooncolor"then return {}end;assert(id=="ext.moonflow");return saved end
 Settings.saveSource=function(id)assert(id=="ext.moonflow");saves=saves+1 end
@@ -90,6 +91,8 @@ original={theme=Theme.current,bb=BB.Color8,box=require("ui.themes.widgets.box").
     dirty=UI.setDirty,close=UI.close,widget=Tabbar.widget,height=Tabbar.height,
     plain=Tabbar.plain,plainHeight=Tabbar.plainHeight}
 Engine=require("moonflow_engine");assert(Engine.install(),Engine.error)
+assert(not package.loaded["moonflow_home.loading"])
+saved.loading_screen=nil;Engine.reload()
 results={}
 function check(name,fn)
     local ok,err=pcall(fn);assert(ok,name..": "..tostring(err))

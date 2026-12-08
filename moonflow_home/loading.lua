@@ -24,6 +24,11 @@ local function clean(value)
     if value~=""then return value end
 end
 
+local function fileTitle(file)
+    local name=file:match("([^/\\]+)$")or file
+    return (name:gsub("%.[^.]+$",""))
+end
+
 local function metadata(file,title)
     local book,cover
     local Store=package.loaded["book.store"]
@@ -49,8 +54,7 @@ local function metadata(file,title)
         local Download=package.loaded["ui.themes.widgets.image.download"]
         cover=localCover(path)or (path and Download and Download.cached and localCover(Download.cached(path)))
     end
-    local name=file:match("([^/\\]+)$")or file
-    return clean(title)or clean(book.title)or(name:gsub("%.[^.]+$","")),clean(book.authors or book.author),cover
+    return clean(title)or clean(book.title)or fileTitle(file),clean(book.authors or book.author),cover
 end
 
 local quote_day,quotation
@@ -90,7 +94,8 @@ local function make(file,title)
         if #content>0 then content[#content+1]=Span:new{width=space or gap}end
         content[#content+1]=widget
     end
-    local name,author,file_cover=metadata(file,title)
+    local ok,name,author,file_cover=pcall(metadata,file,title)
+    if not ok then name,author,file_cover=clean(title)or fileTitle(file),nil,nil end
     if file_cover and screen.h>=Theme.px(340)then
         local cover_h=math.min(Theme.px(200),math.floor(screen.h*.29))
         local cover_w=math.min(width,math.floor(cover_h*.72))
@@ -155,6 +160,9 @@ local function make(file,title)
     function page:getVisibleArea()return self.dimen end
     function page:onTapModal()return true end
     function page:onShow()shown=true end
+    function page:show()
+        if not require("ui.exit_windows").exiting then UI:show(self,"ui",screen)end
+    end
     function page:close()
         if shown then UI:close(self)end
     end
@@ -189,40 +197,60 @@ local function scopeFactory(class,selected,factory,open,...)
 end
 
 function M.install(enabled)
-    local Reader=require("apps/reader/readerui")
     local wrapped
     local ok,host=pcall(require,"reader.engine_progress")
     if ok and type(host.patchOpen)=="function"then
         local patch=host.patchOpen
-        local function attach()
+        local function attach(Reader)
             local open=Reader.showReaderCoroutine
             if open==wrapped then return end
             wrapped=function(self,file,provider,seamless)
                 if seamless or not enabled()then return open(self,file,provider,seamless)end
-                local name=host.opening_name
                 local Dialog=require("ui.themes.widgets.progress_dialog")
-                return scopeFactory(Dialog,function(opts)return opts and opts.dismissable==false end,
-                    function()return make(file,name)end,open,self,file,provider,seamless)
+                local show,title=Dialog.show,host.opening_name
+                function Dialog:show(...)
+                    -- Moon assigns this slot before showing the dialog.
+                    if Reader._book_open_dialog==self then
+                        Dialog.show=show
+                        local ok,page=pcall(make,file,title)
+                        if ok then
+                            Reader._book_open_dialog=page
+                            self:free()
+                            return page:show()
+                        end
+                        require("logger").warn("moonflow opening view",page)
+                    end
+                    return show(self,...)
+                end
+                local result={pcall(open,self,file,provider,seamless)}
+                Dialog.show=show
+                if not result[1]then error(result[2],0)end
+                return unpack(result,2)
             end
             Reader.showReaderCoroutine=wrapped
+            if not Reader._moonflow_open_exit then
+                closeOnReaderExit(Reader,function()
+                    local page=Reader._book_open_dialog
+                    if page and page._moonflow_opening then
+                        Reader._book_open_dialog=nil
+                        page:close()
+                    end
+                end)
+                Reader._moonflow_open_exit=true
+            end
         end
         function host.patchOpen(...)
             patch(...)
-            attach()
+            attach(require("apps/reader/readerui"))
         end
         -- A book may already have installed Moon's coroutine. Otherwise wait
-        -- until Moon chooses to install it, keeping normal opens untouched.
-        if Reader._book_open_patched then attach()end
-        closeOnReaderExit(Reader,function()
-            local page=Reader._book_open_dialog
-            if page and page._moonflow_opening then
-                Reader._book_open_dialog=nil
-                page:close()
-            end
-        end)
+        -- until Moon chooses to install it, without loading the reader on Home.
+        local Reader=package.loaded["apps/reader/readerui"]
+        if Reader and Reader._book_open_patched then attach(Reader)end
         return true
     end
 
+    local Reader=require("apps/reader/readerui")
     local Info=require("ui/widget/infomessage")
     local Rolling=require("apps/reader/modules/readerrolling")
     local screen=require("device").screen

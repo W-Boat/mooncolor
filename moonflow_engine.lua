@@ -3,7 +3,7 @@ local root=require("moonflow_home.paths").getPluginDir()
 local Engine={ID="ext.moonflow",VERSION=dofile(root.."_meta.lua").version,installed=false,coverage={}}
 local defaults={enabled=true,navbar_style="pill",navbar_labels=true,navbar_compact=false,
     sidebar_style="pill",sidebar_labels=true,sidebar_compact=false,status_text="",status_background="",status_radius=0,
-    loading_screen=false,selection_compact=true}
+    loading_screen=true,selection_compact=true}
 local styles={native=true,pill=true,line=true,tonal=true,top=true,dot=true,simpleui=true,floating=true}
 local config,Settings
 function Engine.reload()config=nil end
@@ -45,6 +45,11 @@ function Engine.install()
         local ok,Ext=pcall(require,"utils.extension")
         if ok and Ext.POINTS and Ext.POINTS["reader.chapter_variant"] then
             require("moonflow_home.reading_style").attach(assign)
+        end
+        if ok and Ext.POINTS and Ext.POINTS["highlight.buttons"]then
+            require("moonflow_home.selection_menu").register(Ext,function()
+                return Engine.config().selection_compact
+            end)
         end
         local options=require("moonflow_home.options")
         if options.get("role_chat")then Engine.attachRoleChat()end

@@ -59,6 +59,8 @@ local function entries(desktop)
             }},
             {title=_("阅读扩展"),rows={
                 toggle("selection_compact",_("精简选中菜单"),_("低频操作移到「更多」"),"more_horiz"),
+                function(width)return row{width=width,title=_("自定义选中菜单"),kind="nav",icon="sort",
+                    callback=function()require("moonflow_home.selection_menu").settings(desktop)end}end,
                 function(width)return row{width=width,title=_("全屏书籍加载页"),icon="hourglass_top",
                     toggle=Engine.config().loading_screen,callback=function()
                         Engine.set("loading_screen",not Engine.config().loading_screen,desktop)

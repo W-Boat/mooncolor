@@ -1,6 +1,6 @@
 check("only-bottom-bar-hooks-and-settings",function()
     assert(Engine.config().navbar_style=="line"and not Engine.config().navbar_labels)
-    assert(not Engine.config().loading_screen and not Engine.config().auto_update_check)
+    assert(Engine.config().loading_screen and not Engine.config().auto_update_check)
     assert(Engine.ID=="ext.moonflow"and saves==0)
     assert(not package.loaded["book.catalog"]and not package.loaded["book.stats_db"]and not package.loaded["moonflow_home.sprite"])
     assert(Theme.current==original.theme and BB.Color8==original.bb)

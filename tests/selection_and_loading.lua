@@ -1,4 +1,6 @@
 check("compact selection keeps native actions, selection and the disabled path",function()
+    local reader_config=Kit.sections.reader
+    Kit.sections.reader={reader_popup_button_order={},reader_popup_buttons={},reader_popup_seen={}}
     local name,dialogName="reader.highlight_menu","ui/widget/buttondialog"
     local host,oldDialog=package.loaded[name],package.loaded[dialogName]
     local Dialog={}
@@ -9,8 +11,12 @@ check("compact selection keeps native actions, selection and the disabled path",
     package.loaded[dialogName]=Dialog
     local ids={"01_select","02_highlight","03_copy","04_add_note","06_dictionary","07_translate","moonflow_style_preset"}
     local item_calls,called,compact=0,nil,true
+    local lookup_opts,kept
+    local rare="features.rare.lookup"
+    local oldRare=package.loaded[rare]
+    package.loaded[rare]={open=function(opts)lookup_opts=opts end}
     local Menu={}
-    function Menu.orderedFactories()
+    function Menu.orderedFactories(owner)
         local entries={}
         for _,id in ipairs(ids)do
             entries[#entries+1]={index=id,factory=function()
@@ -18,29 +24,102 @@ check("compact selection keeps native actions, selection and the disabled path",
                 return {text=id,callback=function()called=id end,hold_callback=function()called="hold "..id end}
             end}
         end
+        if owner.factory then entries[#entries+1]={index="moonflow_lookup",factory=owner.factory}end
         return entries
     end
     package.loaded[name]=Menu
     local highlight={_book_popup_patched=true,selected_text={text="测试"}}
+    function highlight:onClose(keep)kept=keep end
+    function highlight:addToHighlightDialog(_,factory)self.factory=factory end
     function highlight:onShowHighlightMenu(index)
         local buttons={{}}
-        for _,item in ipairs(Menu.orderedFactories(self))do buttons[1][#buttons[1]+1]=item.factory(self,index)end
+        for _,item in ipairs(Menu.orderedFactories(self))do
+            local button=item.factory(self,index)
+            if not button.show_in_highlight_dialog_func or button.show_in_highlight_dialog_func()then
+                buttons[1][#buttons[1]+1]=button
+            end
+        end
         self.highlight_dialog=Dialog:new{buttons=buttons,anchor=function()end}
         return true
     end
-    require("moonflow_home.selection_menu").attach(highlight,function()return compact end)
-    assert(highlight:onShowHighlightMenu()and item_calls==7)
+    local selection=require("moonflow_home.selection_menu")
+    local registered=selection.registered
+    selection.registered=nil
+    selection.attach(highlight,function()return compact end)
+    selection.registered=registered
+    assert(highlight:onShowHighlightMenu(3)and item_calls==7)
     local main=highlight.highlight_dialog
     assert(#main.buttons[1]==5 and main.buttons[1][1].text=="02_highlight"and main.buttons[1][4].text=="06_dictionary")
+    assert(main.buttons[1][2].text=="月读")
+    main.buttons[1][2].callback()
+    assert(kept and lookup_opts.index==3 and lookup_opts.text=="测试" and lookup_opts.from_highlight)
     main.buttons[1][5].callback()
     local sub=Kit.shown[#Kit.shown]
     -- The Moon test kits expose the stack entry either directly or as .widget.
     sub=sub.widget or sub
-    assert(sub.buttons[1][1].text=="01_select"and sub.buttons[2][1].text=="moonflow_style_preset")
-    sub.buttons[1][2].hold_callback()
+    assert(sub.buttons[1][1].text=="01_select"and sub.buttons[1][2].text=="03_copy")
+    assert(sub.buttons[2][2].text=="moonflow_style_preset")
+    sub.buttons[2][1].hold_callback()
     assert(called=="hold 07_translate" and highlight.highlight_dialog==main and highlight.selected_text.text=="测试")
+    local originalPlaces=saved.selection_button_places
+    saved.selection_button_places={copy="main",moonflow_lookup="more",dictionary="more"}
+    highlight:onShowHighlightMenu()
+    assert(highlight.highlight_dialog.buttons[1][2].text=="03_copy")
+    assert(#highlight.highlight_dialog.buttons[1]==4)
+    saved.selection_button_places=originalPlaces
+    Kit.sections.reader.reader_popup_button_order={"dictionary","moonflow_lookup","highlight"}
+    table.insert(ids,1,table.remove(ids,5))
+    highlight:onShowHighlightMenu()
+    assert(highlight.highlight_dialog.buttons[1][1].text=="06_dictionary")
+    assert(highlight.highlight_dialog.buttons[1][4].text=="月读")
     compact=false;highlight:onShowHighlightMenu();assert(#highlight.highlight_dialog.buttons[1]==7)
     package.loaded[name],package.loaded[dialogName]=host,oldDialog
+    package.loaded[rare]=oldRare
+    Kit.sections.reader=reader_config
+end)
+
+check("selection settings reuse Moon button ordering and visibility",function()
+    local reader_config=Kit.sections.reader
+    Kit.sections.reader={reader_popup_button_order={},reader_popup_buttons={},reader_popup_seen={}}
+    local old_places=saved.selection_button_places
+    saved.selection_button_places=nil
+    local Overlay=require("desktop.pages.setting.overlay")
+    local Host=require("reader.highlight_menu")
+    local Row=require("ui.themes.widgets.row")
+    local Sheet=require("ui.themes.widgets.sheet")
+    local push,widget,choice,new=Overlay.push,Row.widget,Row.choice,Sheet.new
+    local page,sheet,refreshes=nil,nil,0
+    Overlay.push=function(_,spec)page=spec end
+    Row.widget=function(opts)return opts end
+    Row.choice=function(opts)return opts end
+    Sheet.new=function(_,opts)return {show=function()sheet=opts end}end
+    local desktop={settings_overlay={updateView=function()refreshes=refreshes+1 end}}
+    local function find(rows,title)
+        for _,row in ipairs(rows)do
+            local opts=row(400)
+            if opts.title==title then return opts end
+        end
+        error("missing selection setting: "..title)
+    end
+    require("moonflow_home.selection_menu").settings(desktop)
+    local placement=page.sections()
+    local lookup=find(placement[2].rows,"月读")
+    assert(lookup.current=="main")
+    lookup.on_select("more")
+    assert(saved.selection_button_places.moonflow_lookup=="more")
+    find(placement[1].rows,"按钮顺序与显示").callback()
+    local management=page.sections()[1]
+    find(management.rows,"月读").callback()
+    local order=Host.order()
+    assert(order[#order]=="moonflow_lookup")
+    sheet.items[2].callback()
+    order=Host.order()
+    assert(order[#order-1]=="moonflow_lookup")
+    find(management.rows,"月读").callback()
+    sheet.items[1].callback()
+    assert(not Host.isEnabled("moonflow_lookup") and refreshes==3)
+    Overlay.push,Row.widget,Row.choice,Sheet.new=push,widget,choice,new
+    Kit.sections.reader,saved.selection_button_places=reader_config,old_places
 end)
 
 check("native and legacy book openings share one full frame and strip-only progress",function()
@@ -50,7 +129,7 @@ check("native and legacy book openings share one full frame and strip-only progr
     local oldInfo=package.loaded[modal]
     local UI=require("ui/uimanager")
     local shown,first,updates,fallback,quote_calls,native_progress
-    local oldShow,oldClose=UI.show,UI.close
+    local oldShow,oldClose,oldForce,oldTick=UI.show,UI.close,UI.forceRePaint,UI.nextTick
     local screen=Device.screen
     local oldbb,oldRefresh=screen.bb,screen.refreshFast
     local Time=package.loaded["ui/time"]
@@ -63,27 +142,32 @@ check("native and legacy book openings share one full frame and strip-only progr
         quote_calls=quote_calls+1;return {text="缓存一言",source="月读"}
     end}
     local enabled=true
+    local pending,full_region
     local function paint()
         assert(shown.covers_fullscreen)
         first=Kit.canvas()
         shown:paintTo(first,0,0)
         assert(shown.panel_x and shown.panel_y and not shown.paint_failed and #first.ops>0)
+        local bg=first.ops[1]
+        assert(bg.x==0 and bg.y==0 and bg.w==screen:getWidth() and bg.h==screen:getHeight())
+        if full_region then assert(full_region.w==bg.w and full_region.h==bg.h)end
     end
-    UI.show=function(_,widget)
+    UI.show=function(_,widget,_,region)
         shown=widget
+        full_region=region
         if widget.onShow then widget:onShow()end
     end
     UI.close=function(_,widget)
         assert(widget==shown)
-        widget:onCloseWidget();shown=nil
+        if widget.onCloseWidget then widget:onCloseWidget()end
+        shown=nil
     end
     local function exercise(legacy)
+        if not legacy and not package.searchpath(Host,package.path)then return false end
         local R,Rolling={},{}
-        local Dialog=require("ui.themes.widgets.progress_dialog")
-        local oldNew=Dialog.new
         quote_calls,updates,fallback,native_progress=0,{},0,0
         local now=0
-        package.loaded["ui/time"]={now=function()return now end,ms=function(n)return n end}
+        package.loaded["ui/time"]={now=function()return now end,ms=function(n)return n end,s=function(n)return n*1000 end}
         screen.refreshFast=function(_,x,y,w,h)updates[#updates+1]={x=x,y=y,w=w,h=h}end
         screen.bb=Kit.canvas()
         package.loaded[Reader],package.loaded[RD]=R,Rolling
@@ -92,31 +176,45 @@ check("native and legacy book openings share one full frame and strip-only progr
         local function progress()
             for _,step in ipairs{.04,.12,.15,.10,.28}do
                 now=now+600
-                if legacy then rolling:showEngineProgress(step)
-                else
-                    shown:set(nil,100*step)
-                    shown[1]:paintTo(screen.bb,shown.panel_x,shown.panel_y)
-                    local dimen=shown[1].dimen
-                    if dimen then screen:refreshFast(dimen.x,dimen.y,dimen.w,dimen.h)end
-                end
+                rolling:showEngineProgress(step)
             end
         end
         local function native()fallback=fallback+1;return {}end
         if not legacy then
-            local H={opening_name="月读书名"}
-            function H.patchOpen()
-                if R._book_open_patched then return end
-                R._book_open_patched=true
-                function R:showReaderCoroutine(_,_,seamless)
-                    if seamless then return native()end
-                    local page=Dialog:new{title=H.opening_name,dismissable=false}
-                    if page.covers_fullscreen then page:show();paint();progress();page:close()end
+            local H=assert(loadfile(package.searchpath(Host,package.path)))()
+            H.opening_name="月读书名"
+            package.loaded[Host]=H
+            local function info(_,opts)
+                opts.onShow=function()fallback=fallback+1 end
+                return opts
+            end
+            package.loaded[modal]={new=info}
+            local originalFalse=G_reader_settings.isFalse
+            G_reader_settings.isFalse=function()return false end
+            UI.forceRePaint=function()if shown and shown.covers_fullscreen then paint()else fallback=fallback+1 end end
+            UI.nextTick=function(_,fn)pending=fn end
+            function R:doShowReader()
+                if not shown or not shown.covers_fullscreen then return end
+                for _,step in ipairs{.04,.12,.15,.10,.28}do
+                    now=now+600;rolling:showEngineProgress(step)
                 end
             end
-            package.loaded[Host]=H
-            Dialog.new=native
             Loading.install(function()return enabled end)
             H.patchOpen()
+            local function open(seamless)
+                R:showReaderCoroutine("book.epub",nil,seamless)
+                pending()
+            end
+            open()
+            assert(shown==nil and #updates==2)
+            for _,r in ipairs(updates)do assert(r.w*r.h<first:getWidth()*first:getHeight()/100)end
+            enabled=false;open();enabled=true
+            open(true)
+            assert(fallback==2 and #updates==2)
+            shown=nil
+            G_reader_settings.isFalse=originalFalse
+            UI.forceRePaint,UI.nextTick=oldForce,oldTick
+            return true
         else
             package.loaded[Host]={}
             local Info={new=native}
@@ -135,9 +233,8 @@ check("native and legacy book openings share one full frame and strip-only progr
         R:showReaderCoroutine("book.epub",nil,true)
         assert(fallback==2 and #updates==2)
         if legacy then rolling:showEngineProgress(.4);assert(native_progress==1)end
-        Dialog.new=oldNew
     end
-    exercise(false);assert(quote_calls==1)
+    if exercise(false)then assert(quote_calls==1)end
     exercise(true)
     UI.show,UI.close=oldShow,oldClose
     screen.bb,screen.refreshFast=oldbb,oldRefresh
