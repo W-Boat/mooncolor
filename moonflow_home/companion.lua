@@ -125,7 +125,16 @@ function M.talk(owner,builtin)
                 if challenge then Challenge.write(challenge);facts.challenge=Challenge.facts(challenge,facts,os.time(),math.random)end
             end,
             on_reply=function(reply)M.reply(reply,owner)end,
-            on_ai=require("moonflow_home.options").get("critter_ai")and function()require("moonflow_home.reading_ai").request(owner,true)end or nil,
+            on_ai=function()require("moonflow_home.reading_ai").request(owner,true)end,
+            on_topics=function()
+                local AI=require("moonflow_home.reading_ai")
+                local show=require("moonflow_home.talk_window").open
+                show{owner=owner,anchor=anchor,side=require("moonflow_home.options").get(owner.panel and "critter_panel_side"or "critter_side"),
+                    style=Settings.bubbleStyle(),opener="想聊点什么？",options={
+                        {text="普通话题",on_pick=function()AI.request(owner,true,false,"normal")end},
+                        {text="趣味话题",on_pick=function()AI.request(owner,true,false,"fun")end},
+                    }}
+            end,
             on_copilot=function()require("moonflow_home.copilot").open(owner.ctx,owner)end,
             on_other=function()M.phrase(facts,true);M.notify()end,
         }

@@ -51,7 +51,8 @@ local function apply(kb,theme,saved)
     if art and (saved.keyboard_skin_strip==true or snowline and saved.keyboard_skin_strip~=false)then
         art.decorateStrip(kb,frame,theme)
     end
-    if art and saved.keyboard_skin_texture~=false then art.backdrop(frame,theme)end
+    local candidate_bar=kb.KEYS and kb.KEYS[1] and kb.KEYS[1]._ime_bar
+    if art and not candidate_bar and saved.keyboard_skin_texture~=false then art.backdrop(frame,theme)end
     for index,row in ipairs(kb.layout)do
         local layout=kb.KEYS and kb.KEYS[index]
         if not (layout and layout._ime_bar)then
@@ -79,7 +80,7 @@ local function apply(kb,theme,saved)
 end
 
 function M.install()
-    if not selected(settings()[SETTING] or "native") or M.installed then return true end
+    if M.installed then return true end
     local ok,keyboard=pcall(require,"ui/widget/virtualkeyboard")
     if not ok or type(keyboard.addKeys)~="function" then return false end
     -- Moon replaces the candidate row inside addKeys, using the original tree.
@@ -92,10 +93,22 @@ function M.install()
         local theme=selected(saved[SETTING] or "native")
         local kbskin_active=keyboard._kbskin_hooked and G_reader_settings
             and G_reader_settings:isTrue("kbskin_enabled")
-        if theme and not kbskin_active and self.moonflow_skin_frame~=(self[1] and self[1][1]) then
-            self.moonflow_skin_frame=self[1] and self[1][1]
+        local frame=self[1] and self[1][1]
+        if frame and not kbskin_active and theme and self.moonflow_skin_frame~=frame then
+            self.moonflow_skin_frame=frame
             local styled,err=pcall(apply,self,theme,saved)
             if not styled then require("logger").warn("moonflow keyboard skin",err)end
+        elseif not kbskin_active and not theme then
+            -- On e-ink leave the native appearance intact but skip the
+            -- synchronous tap flash before a character reaches the IME.
+            local Device=require("device")
+            if Device.hasEinkScreen and Device:hasEinkScreen()then
+                for _,row in ipairs(self.layout or {})do
+                    for _,key in ipairs(row)do
+                        if key.keyboard==self then key.flash_keyboard=false end
+                    end
+                end
+            end
         end
         return result
     end
@@ -115,7 +128,7 @@ function M.rows()
             require("ui.themes.widgets.toast"):new{text=_("当前键盘版本不支持皮肤。")}:show()
         end
     end
-    return {
+    local rows={
         function(width)
             imported=require("moonflow_home.kbskin_assets").catalog()
             local items={{text=_("原生键盘"),value="native"}}
@@ -140,29 +153,27 @@ function M.rows()
                     fields={{label=_("随便输入几个字"),text=""}},callback=function()end}:show()
             end}
         end,
-        function(width)
-            if not next(imported or {})then
-                return Row.widget{width=width,title=_("键盘素材"),subtitle=_("将素材包解压到 .moon/moonflow 后重新打开设置"),chevron=false}
-            end
-            return Row.widget{width=width,title=_("kbskin 素材选项"),callback=function()
-                local saved=settings()
-                local items={}
-                for _idx,entry in ipairs{
-                    {"keyboard_skin_texture","键盘底纹",true},
-                    {"keyboard_skin_strip","顶部装饰栏",false},
-                    {"keyboard_skin_stickers","功能键贴纸",false},
-                }do
-                    local key,label,default=entry[1],entry[2],entry[3]
-                    local enabled=saved[key]
-                    if enabled==nil then enabled=default or saved[SETTING]=="kbskin_snowline" end
-                    items[#items+1]={text=_(label)..(enabled and _("（已开）") or _("（已关）")),callback=function()
-                        saved[key]=not enabled
-                        require("utils.settings").saveSource(ID)
-                    end}
-                end
-                require("ui.themes.widgets.sheet"):new{title=_("装饰皮肤选项"),items=items}:show()
-            end}
-        end,
     }
+    for _idx,entry in ipairs{
+        {"keyboard_skin_strip","顶部装饰栏","保留拼音候选栏",false},
+        {"keyboard_skin_stickers","功能键贴纸","使用主题提供的贴纸",false},
+        {"keyboard_skin_texture","键盘底纹","仅应用于没有候选栏的键盘",true},
+    }do
+        local key,title,subtitle,default=unpack(entry)
+        rows[#rows+1]=function(width)
+            local saved=settings()
+            local theme=selected(saved[SETTING])
+            local enabled=saved[key]
+            if enabled==nil then enabled=default or saved[SETTING]=="kbskin_snowline"end
+            if not (theme and theme.path)then
+                return Row.widget{width=width,title=_(title),subtitle=_("选择装饰皮肤后可用"),chevron=false}
+            end
+            return Row.widget{width=width,title=_(title),subtitle=_(subtitle),toggle=enabled,callback=function()
+                saved[key]=not enabled
+                require("utils.settings").saveSource(ID)
+            end}
+        end
+    end
+    return rows
 end
 return M

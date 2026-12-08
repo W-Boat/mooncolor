@@ -28,7 +28,8 @@ local ctx={source={id="local"},shelf_memo={key="ai",recent={source_id="local",st
 c:build(ctx,{width=600,height=180});c.active=true;c.slot:paintTo(Kit.canvas(),0,100)
 check("ai-default-off-does-not-read-context-or-request",function()
     O.set("critter_ai",false);Reading.capture({},snapshot)
-    assert(not Reading.snapshot and not Reading.request(c,false)and request_count==0)
+    assert(not Reading.snapshot and Reading.request(c,false) and Window.current and request_count==0)
+    Window.close()
 end)
 check("ai-reuses-moon-context-and-refills-only-after-ten-questions",function()
     O.set("critter_ai",true);Reading.capture({},snapshot)
@@ -80,11 +81,12 @@ check("ai-cancelled-owner-drops-late-batches-and-malformed-results-do-not-retry-
     callback({questions={payload}});assert(not next(Reading.cache))
     configured=false
     local count=request_count
-    assert(not Reading.request(c,true)and request_count==count)
+    assert(Reading.request(c,true)and Window.current and request_count==count)
+    Window.close()
     configured=true
     assert(Reading.request(c,true));pending({unexpected=true})
     count=request_count
-    assert(not Reading.request(c,true)and request_count==count)
+    assert(Reading.request(c,true)and Window.current and request_count==count)
     Window.close()
     O.set("critter_ai",false);O.set("critter_ai_auto",false);c:destroy()
 end)
@@ -122,10 +124,10 @@ check("all-companion-options-are-native-moon-settings-rows",function()
             local row=make(600)
             if row.title then titles[row.title]=true end
             if row.title=="台词来源"then sourceRow=row end
-            if row.title=="启用 AI 读书对话"then aiRow=row end
+            if row.title=="启用 AI 话题"then aiRow=row end
         end
     end
-    for _,title in ipairs{"角色","气泡样式","你的称呼","左侧装饰","台词来源","整体对齐","发言字体","副文字体","发言加粗","每日阅读分钟数（0 关闭）","在快捷面板显示伴侣","启用 AI 读书对话","打开阅读副驾驶"}do assert(titles[title],title)end
+    for _,title in ipairs{"角色","气泡样式","你的称呼","左侧装饰","台词来源","整体对齐","发言字体","副文字体","发言加粗","每日阅读分钟数（0 关闭）","在快捷面板显示伴侣","启用 AI 话题","打开阅读副驾驶"}do assert(titles[title],title)end
     local Sheet=require("ui.themes.widgets.sheet");local new=Sheet.new;local choices
     Sheet.new=function(_,opts)choices=opts.items;return {show=function()end}end
     sourceRow.callback();assert(#choices==3)

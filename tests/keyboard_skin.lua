@@ -4,6 +4,8 @@ check("default-skin-and-keeps-keyboard-actions-and-candidate-strip",function()
     local renderer=package.loaded["ui/widget/imagewidget"]
     local screen=Device.screen
     local isColorEnabled=screen.isColorEnabled
+    local hasEink=Device.hasEinkScreen
+    Device.hasEinkScreen=function()return true end
     local lightGray=BB.COLOR_LIGHT_GRAY
     BB.COLOR_LIGHT_GRAY=200
     local function paint()end
@@ -30,9 +32,9 @@ check("default-skin-and-keeps-keyboard-actions-and-candidate-strip",function()
     local Skin=require("moonflow_home.keyboard_skin")
     local original=VK.addKeys
     saved.keyboard_skin="steel_blue"
-    assert(Skin.install() and VK.addKeys==original)
+    assert(Skin.install() and VK.addKeys~=original)
     VK:addKeys()
-    assert(VK.key.flash_keyboard==true)
+    assert(VK.key.flash_keyboard==false)
     saved.keyboard_skin_v2="steel_blue"
     assert(Skin.install() and VK.addKeys~=original)
     local hook=VK.addKeys
@@ -69,12 +71,13 @@ check("default-skin-and-keeps-keyboard-actions-and-candidate-strip",function()
     VK._kbskin_hooked=nil
     G_reader_settings=reader_settings
     saved.keyboard_skin_v2="native"
-    VK:addKeys();assert(VK.key[1].background==255 and VK[1][1].background==200 and VK.key.flash_keyboard)
+    VK:addKeys();assert(VK.key[1].background==255 and VK[1][1].background==200 and not VK.key.flash_keyboard)
     saved.keyboard_skin=nil;saved.keyboard_skin_v2=nil;Skin.installed=nil
     package.loaded[name]=keyboard
     package.loaded["ui/widget/imagewidget"]=renderer
     screen.isColorEnabled=isColorEnabled
     BB.COLOR_LIGHT_GRAY=lightGray
+    Device.hasEinkScreen=hasEink
 end)
 
 check("bitmap-skin-applies-after-candidate-install-without-decoding-images",function()
@@ -112,25 +115,29 @@ check("bitmap-skin-applies-after-candidate-install-without-decoding-images",func
         end
         self.label=widget(80,40)
         self.center=widget(320,100)
-        self.frame={getSize=self.center.getSize,self.center}
+        self.frame={getSize=function(frame) return frame[1]:getSize() end,dimen={w=320,h=100},self.center}
+        self.dimen={w=320,h=100}
         self.cap={background=255,self.label}
         self.strip={cells={}}
         self[1]={self.frame}
         self.KEYS={{_ime_bar=true},{}}
         self.layout={{false},{{keyboard=self,key="a",label="a",self.cap}}}
     end
+    local height=Device.screen.getHeight
+    Device.screen.getHeight=function()return 800 end
     package.loaded[name]=VK
     local Skin=require("moonflow_home.keyboard_skin")
     saved.keyboard_skin_v2="kbskin_fixture"
     saved.keyboard_skin_strip=true
     assert(Skin.install())
     VK:initLayer()
-    assert(VK.layout[1][1]==VK.strip and VK.frame[1][2]==VK.center)
+    assert(VK.layout[1][1]==VK.strip and VK.frame[1][2]==VK.center and VK.dimen.h>100)
     assert(VK.cap[1]==VK.label and VK.cap.background==250)
     assert(constructed==0 and VK.layout[2][1].flash_keyboard==false)
     local art=VK.frame[1][1]
     art:paintTo({},0,0);art:paintTo({},0,0);assert(constructed==1)
     art:free();assert(not art.image)
+    Device.screen.getHeight=height
     Assets.catalog=original_catalog
     package.loaded[name]=original_vk
     package.loaded["ui/widget/imagewidget"]=original_image

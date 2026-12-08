@@ -25,13 +25,27 @@ with ZipFile(moonflow) as plugin, ZipFile(game) as original:
             # The game originally used ui.* names also owned by the host.
             lua = re.sub(r'"ui[.](pick|alloc|play|summary|pages|base|textutil|logview|theme)"',
                          r'"lr.ui.\1"', source.decode("utf-8"))
-            # KOReader restores package.path after each plugin's main.lua.
+            if name == root + "_meta.lua":
+                lua = re.sub(r'^\s*name\s*=\s*"liferestart",', '', lua, flags=re.M)
+                version = re.search(r'version="([^"]+)"', files["moonflow.koplugin/_meta.lua"].decode())[1]
+                lua = lua.replace("return {", f'return {{\n    version = "{version}",', 1)
+            # Keep the failed module and its loader error in the device log.
             if name == root + "lr/host.lua":
-                lua = '''local root = debug.getinfo(1, "S").source:sub(2):gsub("\\\\","/"):match("^(.*)/lr/host%.lua$")
-if root then
-    package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
-end
-''' + lua
+                lua = lua.replace(
+                    '    local mod = pcall_require(name)\n    return mod',
+                    '    local ok, mod = pcall(require, name)\n'
+                    '    if ok then return mod end\n'
+                    '    require("logger").warn("liferestart screen:", name, mod)\n'
+                    '    return nil, tostring(mod)', 1)
+                lua = lua.replace(
+                    '    local mod = screen_module(stage)',
+                    '    local mod, load_error = screen_module(stage)', 1)
+                lua = lua.replace(
+                    'iface.notify(T("engines_none"), "error")',
+                    'iface.notify("LifeRestart: " .. tostring(load_error or stage), "error")', 1)
+                lua = lua.replace(
+                    'message = "missing screen module for " .. tostring(stage)',
+                    'message = load_error or ("missing screen module for " .. tostring(stage))', 1)
             compile_lua(lua, name)
             source = lua.encode("utf-8")
         assert name not in files, name

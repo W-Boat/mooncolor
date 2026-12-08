@@ -24,8 +24,10 @@ function M.open(from)
     end
     local ok,host=pcall(require,"lr.host")
     if ok and type(host.open)=="function" then
-        local screen,err=host.open{from=from or "moon"}
+        local started,screen,err=pcall(host.open,{from=from or "moon"})
+        if not started then err={code="exception",message=tostring(screen)};screen=nil end
         if screen then return screen end
+        if err then require("logger").warn("moonflow liferestart start:",err.code,err.message)end
         local loaded,engine=pcall(require,"lr.engine.init")
         if loaded then
             local _,failures=engine.descriptors()

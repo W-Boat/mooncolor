@@ -1,13 +1,13 @@
 # moonflow
 
-月读的可选扩展，提供像素读书伴侣、底栏、阅读热力图、键盘皮肤和彩屏状态栏。当前版本 **3.6.14**。
+月读的可选扩展，提供像素读书伴侣、底栏、阅读热力图、键盘皮肤和彩屏状态栏。当前版本 **3.6.15**。
 
 ## 安装
 
-在 [GitHub Releases](https://github.com/W-Boat/moonflow/releases/tag/v3.6.14) 选择安装包。
+在 [GitHub Releases](https://github.com/W-Boat/moonflow/releases/tag/v3.6.15) 选择安装包。
 
-- **联合安装包** `moonflow-liferestart-3.6.14-install.zip` 包含 Moonflow 和《人生重开》。首次安装游戏或遇到「没有可用的引擎实现」时，使用这个包，同时安装或替换 `moonflow.koplugin` 和 `liferestart.koplugin`。
-- **单插件更新包** `moonflow.koplugin-3.6.14.zip` 用于只安装或更新 Moonflow。
+- **联合安装包** `moonflow-liferestart-3.6.15-install.zip` 包含 Moonflow 和《人生重开》。首次安装游戏或遇到「没有可用的引擎实现」时，使用这个包，同时安装或替换 `moonflow.koplugin` 和 `liferestart.koplugin`。
+- **单插件更新包** `moonflow.koplugin-3.6.15.zip` 用于只安装或更新 Moonflow。
 
 退出 KOReader，将所需的插件目录放进 KOReader 的 `plugins/`，再重启。
 

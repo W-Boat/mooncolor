@@ -48,7 +48,8 @@ local function entries(desktop)
                     end}end,
             }},{title=_("输入法外观"),rows=require("moonflow_home.keyboard_skin").rows()},
             {title=_("版本与维护"),rows={
-                function(width)return row{width=width,title=_("插件管理与更新"),icon="system_update",status=Engine.VERSION,
+                function(width)return row{width=width,title=_("当前版本"),status=Engine.VERSION,chevron=false}end,
+                function(width)return row{width=width,title=_("检查更新"),icon="system_update",
                     callback=function()require("moonflow_home.market").open(desktop)end}end,
             }}}
             local game=require("moonflow_home.liferestart")

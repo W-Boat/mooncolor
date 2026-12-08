@@ -1,5 +1,6 @@
 -- Small extension runtime. Theme and color rendering belong to Moon itself.
-local Engine={ID="ext.moonflow",VERSION="3.6.13",installed=false,coverage={}}
+local root=require("moonflow_home.paths").getPluginDir()
+local Engine={ID="ext.moonflow",VERSION=dofile(root.."_meta.lua").version,installed=false,coverage={}}
 local defaults={enabled=true,navbar_style="pill",navbar_labels=true,navbar_compact=false,
     sidebar_style="pill",sidebar_labels=true,sidebar_compact=false,status_text="",status_background=""}
 local styles={native=true,pill=true,line=true,tonal=true,top=true,dot=true,simpleui=true,floating=true}

@@ -92,21 +92,19 @@ function M.backdrop(frame,theme)
 end
 
 function M.decorateStrip(kb,frame,theme)
-    local first=kb.KEYS and kb.KEYS[1]
-    if first and first._ime_bar then return end
     local file=asset(theme,"strip")
     if not (file and frame[1] and frame.dimen and kb.dimen)then return end
     local content=frame[1]
     local size=content:getSize()
     local w,h=size.w,math.floor(size.w/11)
     local screen=require("device").screen
-    if h<1 or frame.dimen.h+h>=screen:getHeight()/2 then return end
+    if h<1 or frame.dimen.h+h>=screen:getHeight()*0.65 then return end
     frame[1]=require("ui/widget/verticalgroup"):new{
         align="center",allow_mirroring=false,bitmap(file,w,h,true),content,
     }
     local dimensions=frame:getSize()
-    frame.dimen.h=dimensions.h
-    kb.dimen.h=dimensions.h
+    frame.dimen.h=math.max(dimensions.h,frame.dimen.h+h)
+    kb.dimen.h=frame.dimen.h
 end
 
 local function recolor(widget,color,depth)

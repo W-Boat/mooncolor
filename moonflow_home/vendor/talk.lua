@@ -237,6 +237,9 @@ function Talk.open(opts)
         }
     end
 
+    if opts.on_topics then
+        options[#options+1]={text="日常与趣味话题",on_pick=opts.on_topics}
+    end
     if opts.on_copilot then
         options[#options+1]={text=require("moonflow_home.l10n")("阅读副驾驶"),on_pick=opts.on_copilot}
     end

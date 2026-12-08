@@ -14,9 +14,9 @@ function Bubble:setSpeech(text,detail)
     self.dimen=Geom:new{w=self.width,h=self.height}
     local scale=self.scale or Theme.scale()/100*O.get("critter_scale")/100
     if self[1]then self[1]:free()end
-    self[1],self.placeholder,self.placeholder_message=nil,nil,nil
+    self[1],self.placeholder,self.placeholder_message,self.idle=nil,nil,nil,nil
     if not text or text==""then
-        self:showPlaceholder(require("moonflow_home.l10n")("点击与伴侣聊天"))
+        self.idle=true
         return
     end
     self[1]=Original.build{w=self.width,h=self.height,message=text,detail=detail,
@@ -34,6 +34,14 @@ function Bubble:showPlaceholder(message)
     })
     self[1]=self.placeholder
 end
+-- A small stepped speech bubble with eyes and a smile, painted without decoding images.
+local idle_rows={
+    {2,0,9},{1,1,1},{11,1,1},{0,2,1},{12,2,1},
+    {0,3,1},{3,3,1},{9,3,1},{12,3,1},
+    {0,4,1},{5,4,1},{7,4,1},{12,4,1},
+    {0,5,1},{6,5,1},{12,5,1},{1,6,1},{11,6,1},
+    {2,7,2},{7,7,4},{4,8,1},{6,8,1},{5,9,1},
+}
 function Bubble:paintTo(bb,x,y)
     self.dimen.x,self.dimen.y=x,y
     local size=self[1] and not self.placeholder and self[1]:getSize() or self.dimen
@@ -43,7 +51,17 @@ function Bubble:paintTo(bb,x,y)
         self[1]:paintTo(bb,x,y0)
     else
         require("moonflow_home.paint").rect(bb,x,y,self.width,self.height,Theme.current().color.page)
-        if not self.suppress and self.placeholder then self.placeholder:paintTo(bb,x,y)end
+        if not self.suppress and self.placeholder then
+            self.placeholder:paintTo(bb,x,y)
+        elseif not self.suppress and self.idle then
+            local unit=math.floor(math.min(self.width/13,self.height/10,self.unit*2))
+            if unit<1 then return end
+            local ink=Theme.current().color.ink
+            local left=x+math.floor((self.width-13*unit)/2)
+            local top=y+math.floor((self.height-10*unit)/2)
+            local paint=require("moonflow_home.paint").rect
+            for _,row in ipairs(idle_rows)do paint(bb,left+row[1]*unit,top+row[2]*unit,row[3]*unit,unit,ink)end
+        end
     end
 end
 return Bubble
