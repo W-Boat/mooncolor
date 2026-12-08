@@ -51,6 +51,13 @@ local function entries(desktop)
                 function(width)return row{width=width,title=_("插件管理与更新"),icon="system_update",status=Engine.VERSION,
                     callback=function()require("moonflow_home.market").open(desktop)end}end,
             }}}
+            local game=require("moonflow_home.liferestart")
+            if game.available() then
+                table.insert(sections,#sections,{title=_("游戏"),rows={
+                    function(width)return row{width=width,title=_("人生重开"),icon="sports_esports",
+                        callback=function()game.open()end}end,
+                }})
+            end
             return sections
         end}}}
 end
