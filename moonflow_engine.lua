@@ -1,7 +1,7 @@
 -- Small extension runtime. Theme and color rendering belong to Moon itself.
-local Engine={ID="ext.moonflow",VERSION="3.6.5",installed=false,coverage={}}
+local Engine={ID="ext.moonflow",VERSION="3.6.6",installed=false,coverage={}}
 local defaults={enabled=true,navbar_style="pill",navbar_labels=true,navbar_compact=false,
-    sidebar_style="pill",sidebar_labels=true,sidebar_compact=false}
+    sidebar_style="pill",sidebar_labels=true,sidebar_compact=false,status_text="",status_background=""}
 local styles={native=true,pill=true,line=true,tonal=true,top=true,dot=true,simpleui=true,floating=true}
 local config,Settings
 function Engine.reload()config=nil end
@@ -37,6 +37,7 @@ function Engine.install()
         require("moonflow_migrate").run()
         require("moonflow_home.paths").userRoot()
         require("moonflow_nav").install(Engine,assign)
+        require("moonflow_home.statusbar").install(Engine,assign)
         require("moonflow_home.panel").attach(require("moonflow_home.options").get("critter_panel"))
         require("moonflow_home.keyboard_skin").install()
     end)
@@ -57,12 +58,18 @@ end
 function Engine.set(key,value,desktop)
     if not Engine.install()then return false end
     if defaults[key]==nil or type(defaults[key])~=type(value)then return false end
+    local status_color=key=="status_text" or key=="status_background"
+    if status_color and value~="" and not value:match("^%x%x%x%x%x%x$") then return false end
     if(key=="navbar_style"or key=="sidebar_style")and not styles[value]then return false end
     if Engine.config()[key]==value then return true end
     Settings.getSource(Engine.ID)[key]=value
     Settings.saveSource(Engine.ID)
     Engine.reload()
-    Engine.refresh(desktop)
+    if status_color and desktop and not desktop.closed and desktop.topbar and desktop.updateTopbar then
+        desktop:updateTopbar()
+    else
+        Engine.refresh(desktop)
+    end
     return true
 end
 return Engine

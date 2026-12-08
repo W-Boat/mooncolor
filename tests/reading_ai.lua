@@ -110,7 +110,7 @@ check("all-companion-options-are-native-moon-settings-rows",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
     local desktop={updateView=function()end}
     local root=desc.provides.features.setting.entries(desktop)[1].page.sections()
-    assert(#root==5)
+    assert(#root==7)
     local sections=require("moonflow_home.menu").sections(desktop)
     local Row=require("ui.themes.widgets.row");local widget=Row.widget
     Row.widget=function(opts)return opts end

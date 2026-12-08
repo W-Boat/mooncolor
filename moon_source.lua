@@ -37,6 +37,12 @@ local function entries(desktop)
                 toggle("sidebar_labels","显示文字","可与桌面底栏分别设置"),
                 selectRow("sidebar_style","侧栏底栏样式",styles),
                 toggle("sidebar_compact","紧凑布局","仅影响阅读侧栏，不改变桌面尺寸"),
+            }},{title=_("彩屏状态栏"),rows=require("moonflow_home.statusbar").rows(Engine,desktop)},
+            {title=_("文字游戏"),rows={
+                function(width)return row{width=width,title=_("人生岔路"),icon="sports_esports",
+                    subtitle=_("离线回合制 · 自动保存"),callback=function()
+                        require("moonflow_home.life_screen").open()
+                    end}end,
             }},{title="可选首页组件",rows={
                 function(width)return row{width=width,title=_("像素读书伴侣"),icon="pets",kind="nav",
                     subtitle=_("外观、发言字体、阅读目标与副驾驶"),
