@@ -69,6 +69,7 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
     provides={source=false,home_widgets={
         home("critter","像素读书伴侣","pets","daily","moonflow_home.critter"),
         home("heatmap","阅读热力图 · SimpleUI","calendar_view_month","stats","moonflow_home.heatmap"),
+        home("life_journal","人生岔路","sports_esports","daily","moonflow_home.life_home"),
     },features={setting={entries=entries},panel="moonflow_home.copilot",hooks={onReaderReady=function()
         if Engine.attachSidebar then Engine.attachSidebar()end
         require("moonflow_home.panel").attach(false)
