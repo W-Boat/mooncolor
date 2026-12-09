@@ -1,6 +1,7 @@
 -- A different opening view on the same Moon/KOReader lifecycle.
 local M={}
 local _=require("moonflow_home.l10n")
+local opening_page,opening_file
 local function closeOnReaderExit(Reader,close)
     for _,method in ipairs{"showFileManager","unlockDocumentWithPassword"}do
         local original=Reader[method]
@@ -21,7 +22,7 @@ local function clean(value)
     end
     if type(value)~="string"then return nil end
     value=value:match("^%s*(.-)%s*$")
-    if value~=""then return value end
+    if value~=""then return value:gsub("[\r\n]+"," · ") end
 end
 
 local function fileTitle(file)
@@ -53,7 +54,7 @@ local function metadata(file,title)
     if not cover and not book.source_id and Paths.coverPath then
         cover=localCover(Paths.coverPath(file,"local"))
     end
-    return clean(title)or clean(book.title)or fileTitle(file),clean(book.authors or book.author),cover
+    return clean(title),clean(book.authors)or clean(book.author),cover
 end
 
 local quote_day,quotation
@@ -64,7 +65,7 @@ local function dailyQuote()
             local Hitokoto=package.loaded["online.hitokoto"]
             if not Hitokoto then return end
             if Hitokoto.stable then return Hitokoto.stable()end
-            return (Hitokoto.current and Hitokoto:current())or Hitokoto.fallback()
+            return (Hitokoto.current and Hitokoto:current())or (Hitokoto.fallback and Hitokoto.fallback())
         end)
         if ok and type(quote)=="table"then quotation=quote;quote_day=day end
     end
@@ -79,6 +80,7 @@ local function make(file,title)
     local Box=require("ui.themes.widgets.box")
     local Text=require("ui.themes.widgets.text")
     local Center=require("ui/widget/container/centercontainer")
+    local Overlap=require("ui/widget/overlapgroup")
     local Group=require("ui/widget/verticalgroup")
     local Span=require("ui/widget/verticalspan")
     local Modal=require("ui.themes.widgets.modal")
@@ -94,44 +96,89 @@ local function make(file,title)
     local width=math.max(1,math.min(max_width,math.floor(screen.w*.86))-2*padding)
     local content=Group:new{align="center"}
     local shown,cover_widget=false,nil
+    local display=require("device").screen
+    local color_cover=display.isColorEnabled and display:isColorEnabled()
+    local cover_ready,cover_refreshed
+    local function refreshCover()
+        local rect=cover_widget and cover_widget.dimen
+        if not (shown and cover_ready and not cover_refreshed and page.panel_x and rect and display.bb)then return end
+        if display.beforePaint then display:beforePaint()end
+        local painted,err=pcall(cover_widget.paintTo,cover_widget,display.bb,rect.x,rect.y)
+        if display.afterPaint then display:afterPaint()end
+        if not painted then
+            require("logger").warn("moonflow opening cover",err)
+            return
+        end
+        cover_refreshed=true
+        if color_cover and display.refreshPartial then
+            display:refreshPartial(rect.x,rect.y,rect.w,rect.h,display.hw_dithering)
+        else
+            display:refreshUI(rect.x,rect.y,rect.w,rect.h)
+        end
+    end
+    local compact=screen.h<Theme.px(400)
     local function add(widget,space)
         if #content>0 then content[#content+1]=Span:new{width=space or gap}end
         content[#content+1]=widget
     end
     local ok,name,author,file_cover=pcall(metadata,file,title)
-    if not ok then name,author,file_cover=clean(title)or fileTitle(file),nil,nil end
+    if not ok then
+        local book=type(title)=="table" and title or {title=title}
+        name,author,file_cover=clean(book.title),clean(book.authors)or clean(book.author),nil
+    end
     if file_cover then
-        local cover_h=math.max(1,math.min(Theme.px(180),math.floor(screen.h*.24)))
+        local cover_h=math.max(1,math.min(Theme.px(180),math.floor(screen.h*(compact and .16 or .24))))
         local cover_w=math.max(1,math.min(width,math.floor(cover_h*.72)))
-        local Device=require("device")
         local Image=require("ui.themes.widgets.image")
         cover_widget=Image.widget{src=file_cover,width=cover_w,height=cover_h,stretch=true,
             fallback=name,
             style=theme.raised or theme.image,on_ready=function()
-                -- Moon decodes covers on the next tick. Opening the book can
-                -- immediately block the next normal repaint.
-                local rect=cover_widget and cover_widget.dimen
-                if not (shown and page.panel_x and rect and Device.screen.bb)then return end
-                if pcall(cover_widget.paintTo,cover_widget,Device.screen.bb,rect.x,rect.y)then
-                    Device.screen:refreshFast(rect.x,rect.y,rect.w,rect.h)
-                end
+                cover_ready=true
+                refreshCover()
             end}
         add(cover_widget)
     end
-    add(Text.box("title",name,width,{align="center",max_lines=2,color=colors.ink}))
-    if author then add(Text.line("caption",author,{width=width,color=colors.muted}),math.floor(gap/2))end
-    if not cover_widget then
-        local quote=dailyQuote()
-        local line=quote and clean(quote.text)
-        if line then
-            add(Text.box("body",line,width,{align="center",max_lines=3,color=colors.muted}),gap*2)
-            local source=clean(quote.source)
-            if source then add(Text.line("caption",source,{width=width,color=colors.muted}),math.floor(gap/2))end
-        end
+    local bg=theme.dialog.bg or colors.page
+    local function bookInfo()
+        local info=Group:new{align="center"}
+        info[1]=Text.box("title",name or fileTitle(file),width,
+            {align="center",max_lines=compact and 1 or 2,color=colors.ink,bg=bg})
+        info[2]=Span:new{width=math.floor(gap/2)}
+        info[3]=Text.line("caption",author or " ",{width=width,color=colors.muted})
+        return info
     end
+    local info=bookInfo()
+    local max_title=Text.box("title","国\n国",width,{max_lines=compact and 1 or 2,bg=bg})
+    local info_height=math.max(info:getSize().h,
+        max_title:getSize().h+info[2]:getSize().h+info[3]:getSize().h)
+    max_title:free()
+    local info_slot=Center:new{dimen=Geom:new{w=width,h=info_height},info}
+    local info_paint=info_slot.paintTo
+    function info_slot:paintTo(bb,x,y)
+        self.dimen.x,self.dimen.y=x,y
+        return info_paint(self,bb,x,y)
+    end
+    add(info_slot)
     add(Text.line("caption",_("正在打开书籍"),{width=width,color=colors.muted}),gap*2)
     local bar=Progress:new{width=width}
     add(bar)
+    local quote=dailyQuote()
+    local line=quote and clean(quote.text)
+    if line then
+        local face=Theme.face("cfont",theme.font.title*(compact and 1.6 or 2.8))
+        local mark=Text.line("hero","“",{face=face,width=width,bold=true,color=Theme.mix(bg,colors.ink,.14)})
+        local words=Group:new{align="center",
+            Text.box("body",line,width,{align="center",max_lines=compact and 2 or 3,
+                color=colors.ink,transparent=true}),
+        }
+        local source=clean(quote.source)
+        if source then
+            words[2]=Span:new{width=math.floor(gap/2)}
+            words[3]=Text.line("caption",source,{width=width,color=colors.muted})
+        end
+        local height=math.max(mark:getSize().h,words:getSize().h)
+        add(Overlap:new{mark,Center:new{dimen=Geom:new{w=width,h=height},words}},gap*2)
+    end
     local surface=Box:new{style=theme.dialog,keep_bg=true,padding=padding,width=width+2*padding,content}
     local panel=Box:new{style={bg=colors.page},keep_bg=true,width=screen.w,height=screen.h,
         Center:new{dimen=Geom:new{w=screen.w,h=screen.h},surface}}
@@ -161,6 +208,26 @@ local function make(file,title)
             end
         end
     end
+    function page:fillMetadata(props)
+        if not shown or type(props)~="table"then return end
+        local next_name=name or clean(props.title)
+        local next_author=author or clean(props.authors) or clean(props.author)
+        if next_name==name and next_author==author then return end
+        name,author=next_name,next_author
+        info_slot[1]:free()
+        info_slot[1]=bookInfo()
+        local rect=info_slot.dimen
+        local screen_device=require("device").screen
+        if self.panel_x and screen_device.bb then
+            -- Repaint just the metadata after KOReader has already loaded it.
+            local BB=require("ffi/blitbuffer")
+            local color=Theme.color(bg)
+            local draw=BB.isColor8(color) and screen_device.bb.paintRect or screen_device.bb.paintRectRGB32
+            draw(screen_device.bb,rect.x,rect.y,rect.w,rect.h,color)
+            info_slot:paintTo(screen_device.bb,rect.x,rect.y)
+            screen_device:refreshFast(rect.x,rect.y,rect.w,rect.h)
+        end
+    end
     function page:set(_,value)
         if type(value)~="number"then return end
         local step=math.min(100,math.floor(value/10)*10)
@@ -171,15 +238,22 @@ local function make(file,title)
     end
     function page:getVisibleArea()return self.dimen end
     function page:onTapModal()return true end
-    function page:onShow()shown=true end
+    function page:onShow()
+        shown=true
+        opening_page,opening_file=self,file
+    end
     function page:show()
-        if not require("ui.exit_windows").exiting then UI:show(self,"ui",screen)end
+        if require("ui.exit_windows").exiting then return end
+        UI:show(self,"ui",screen)
+        -- Small covers may decode during construction, before the first paint.
+        if color_cover and cover_ready then UI:nextTick(refreshCover)end
     end
     function page:close()
         if shown then UI:close(self)end
     end
     function page:onCloseWidget()
         shown=false
+        if opening_page==self then opening_page,opening_file=nil,nil end
         if panel then panel:free();panel=nil end
     end
     -- Rotation while opening is handled by the reader's first frame.
@@ -189,6 +263,19 @@ local function make(file,title)
     function strip:handleEvent()end
     function strip:free()end
     return page
+end
+
+function M.fillMetadata(file,props)
+    if opening_page and opening_file==file then
+        local ok,err=pcall(opening_page.fillMetadata,opening_page,props)
+        if not ok then require("logger").warn("moonflow opening metadata",err)end
+    end
+end
+
+function M.readSavedMetadata(docSettings,document)
+    if opening_page and document and document.file==opening_file and docSettings then
+        M.fillMetadata(document.file,docSettings:readSetting("doc_props"))
+    end
 end
 
 local function scopeFactory(class,selected,factory,open,...)
@@ -272,11 +359,11 @@ local function attachLegacy(Reader,enabled)
     local progress=Rolling.showEngineProgress
     function Reader:showReaderCoroutine(file,provider,seamless)
         close()
+        local book=M.opening_book
+        M.opening_book=nil
         if seamless or not enabled()then return open(self,file,provider,seamless)end
         local result={pcall(scopeFactory,Info,function(opts)return opts and opts.timeout==0 and not opts.invisible end,
             function()
-                local book=M.opening_book
-                M.opening_book=nil
                 view=make(file,book);path=file;return view
             end,open,self,file,provider,seamless)}
         if not result[1]then close();error(result[2],0)end
@@ -336,9 +423,12 @@ function M.observeLibrary()
     if not DesktopOpen or DesktopOpen._moonflow_metadata or type(DesktopOpen.book)~="function"then return end
     DesktopOpen._moonflow_metadata=true
     local open=DesktopOpen.book
-    function DesktopOpen.book(plugin,book,...)
-        M.opening_book=book
-        return open(plugin,book,...)
+    function DesktopOpen.book(plugin,book,done,...)
+        M.opening_book=nil
+        return open(plugin,book,function(ok)
+            if done then done(ok)end
+            if ok then M.opening_book=book end
+        end,...)
     end
 end
 

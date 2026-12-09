@@ -147,6 +147,16 @@ check("disable-restores-native-layout-and-unchanged-settings-do-not-refresh",fun
     assert(a:getSize().h==b:getSize().h)
     Engine.set("enabled",true)
 end)
+check("changing reader sidebar preference refreshes only its settings overlay",function()
+    local refreshed=0
+    local desktop={updateView=function()error("desktop rebuild")end,
+        settings_overlay={updateView=function()refreshed=refreshed+1 end}}
+    local previous=Engine.config().sidebar_labels
+    Engine.set("sidebar_labels",not previous,desktop)
+    assert(refreshed==1 and Engine.config().sidebar_labels~=previous)
+    Engine.set("sidebar_labels",previous,desktop)
+    assert(refreshed==2 and Engine.config().sidebar_labels==previous)
+end)
 check("settings-and-main-only-expose-requested-features",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
     local sections=desc.provides.features.setting.entries({updateView=function()end})[1].page.sections()

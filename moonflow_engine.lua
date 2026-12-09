@@ -146,13 +146,16 @@ function Engine.set(key,value,desktop)
             end
         end
         if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
-    elseif key=="loading_screen"or key=="selection_compact"then
+    elseif key=="loading_screen"or key=="selection_compact"or key:sub(1,8)=="sidebar_"then
         if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
     elseif status_color or key=="status_radius" then
         if desktop and not desktop.closed then
-            if desktop.topbar and desktop.updateTopbar then desktop:updateTopbar()
-            else desktop:updateView()end
-            if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+            if desktop.topbar and desktop.updateTopbar then
+                desktop:updateTopbar()
+                if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+            else
+                desktop:updateView()
+            end
         end
     else
         Engine.refresh(desktop)

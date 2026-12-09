@@ -11,7 +11,7 @@ local icons={
     ["对事件作出反应"]="sentiment_satisfied",["角色位置"]="pin_drop",["整体对齐"]="format_align_center",
     ["发言加粗"]="format_bold",["副文加粗"]="format_bold",
     ["每日阅读分钟数（0 关闭）"]="schedule",["年度读完本数（0 关闭）"]="library_books",
-    ["跟随月读年度目标"]="flag",["在快捷面板显示伴侣"]="dashboard",
+    ["跟随月读年度目标"]="flag",["在 Moonflow 菜单显示伴侣"]="dashboard",
     ["面板角色位置"]="pin_drop",["面板整体对齐"]="format_align_center",
     ["素材、台词与引言目录"]="folder",["重新扫描素材"]="refresh",
     ["打开阅读副驾驶"]="assistant",["启用 AI 话题"]="auto_awesome",["后台准备话题"]="schedule",
@@ -48,12 +48,19 @@ function M.sections(desktop,changed)
     changed=changed or function()
         local C=require("moonflow_home.companion");C.shown=nil;C.notify(true)
     end
+    local function refresh()
+        changed()
+        if desktop and not desktop.closed and desktop.settings_overlay then desktop.settings_overlay:updateView()end
+    end
     local Row=require("ui.themes.widgets.row")
     local function action(title,subtitle,status,callback)
         return function(width)return Row.widget{width=width,title=_(title),icon=icons[title],subtitle=subtitle and _(subtitle),status=status,callback=callback}end
     end
     local function boolean(title,get,set)
-        return function(width)return Row.widget{width=width,title=_(title),icon=icons[title] or "chat",toggle=get(),callback=function()set(not get());changed()end}end
+        return function(width)return Row.widget{width=width,title=_(title),icon=icons[title] or "chat",toggle=get(),callback=function()
+            set(not get())
+            refresh()
+        end}end
     end
     local function choice(title,values,get,set)
         return function(width)
@@ -62,8 +69,7 @@ function M.sections(desktop,changed)
             for _idx,item in ipairs(choices)do items[#items+1]={value=item[1],text=_(item[2])}end
             return require("moonflow_home.choice").row{width=width,title=_(title),icon=icons[title],items=items,current=get(),on_select=function(value)
                 set(value)
-                changed()
-                if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
+                refresh()
             end}
         end
     end
@@ -75,10 +81,7 @@ function M.sections(desktop,changed)
             return Row.widget{width=width,title=_(title),icon="text_fields",kind="nav",
                 status=Fonts.label(current),status_on=true,callback=function()
                     Fonts.pick(_(title),O.get(key),function(value)
-                        if O.set(key,value)then
-                            changed()
-                            if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
-                        end
+                        if O.set(key,value)then refresh()end
                     end)
                 end}
         end
@@ -87,10 +90,7 @@ function M.sections(desktop,changed)
         return function(width)
             return Row.widget{width=width,title=_(title),icon=icons[title] or "format_size",status=O.get(key)..(suffix or ""),status_on=true,
                 callback=function()
-                    O.number(_(title),key,min,max,function()
-                        changed()
-                        if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
-                    end,suffix)
+                    O.number(_(title),key,min,max,refresh,suffix)
                 end}
         end
     end
@@ -104,10 +104,10 @@ function M.sections(desktop,changed)
             action("你的称呼","会用于伴侣台词",Settings.userName()or "未设置",function()
                 require("ui.themes.widgets.input"):new{title="你的称呼（最多 20 个字）",fields={{text=Settings.userName()or ""}},
                     validate=function(s)return select(2,s:gsub("[^\128-\191]",""))<=20 end,
-                    callback=function(s)Settings.setUserName(s);changed()end}:show()
+                    callback=function(s)Settings.setUserName(s);refresh()end}:show()
             end),
-            action("左侧装饰","每侧最多 2 个；支持添加、移除和排序",table.concat(Settings.decorIds("left")," · "),function()decorationSide("left",changed)end),
-            action("右侧装饰","墙面 / 顶悬 / 落地随素材目录决定",table.concat(Settings.decorIds("right")," · "),function()decorationSide("right",changed)end),
+            action("左侧装饰","每侧最多 2 个；支持添加、移除和排序",table.concat(Settings.decorIds("left")," · "),function()decorationSide("left",refresh)end),
+            action("右侧装饰","墙面 / 顶悬 / 落地随素材目录决定",table.concat(Settings.decorIds("right")," · "),function()decorationSide("right",refresh)end),
         }},
         {title="伴侣 · 台词来源与反应",rows={
             choice("台词来源",{{"builtin","内置"},{"both","内置＋自定义"},{"custom","仅自定义"}},Settings.source,Settings.setSource),

@@ -131,9 +131,27 @@ check("native and legacy book openings share one full frame and strip-only progr
     local oldBroadcast=UI.broadcastEvent
     local screen=Device.screen
     local oldbb,oldRefresh=screen.bb,screen.refreshFast
+    local oldPartial,oldColor,oldDither=screen.refreshPartial,screen.isColorEnabled,screen.hw_dithering
     local Time=package.loaded["ui/time"]
     local savedOpen=saved.loading_screen
     local original=package.preload["moonflow_home.loading"]
+    local oldOpen=package.loaded["desktop.open"]
+    local oldLoading=package.loaded["moonflow_home.loading"]
+    local oldOverlap=package.loaded["ui/widget/overlapgroup"]
+    if KOREADER_ROOT then
+        package.loaded["ui/widget/overlapgroup"]=assert(loadfile(KOREADER_ROOT.."/ui/widget/overlapgroup.lua"))()
+    end
+    local Text=require("ui.themes.widgets.text")
+    local oldLine,oldBox=Text.line,Text.box
+    local labels={}
+    Text.line=function(role,value,opts)
+        labels[value]=opts or {}
+        return oldLine(role,value,opts)
+    end
+    Text.box=function(role,value,width,opts)
+        labels[value]=opts or {}
+        return oldBox(role,value,width,opts)
+    end
     local Paths=require("utils.paths")
     local oldCoverPath=Paths.coverPath
     local cover_path=TEST_SETTINGS.."/opening-cover.png"
@@ -141,7 +159,7 @@ check("native and legacy book openings share one full frame and strip-only progr
     cover_file:write(string.rep("c",280*1024));cover_file:close()
     local has_cover,ready,cover_rect
     Paths.coverPath=function(file,source)
-        assert(file=="book.epub" and source=="local")
+        assert((file=="book.epub" or file=="book-id") and source=="local")
         return has_cover and cover_path or cover_path..".missing"
     end
     local Image=require("ui.themes.widgets.image")
@@ -155,7 +173,8 @@ check("native and legacy book openings share one full frame and strip-only progr
         }}
     end
     package.preload["moonflow_home.loading"]=nil
-    local Loading=require("moonflow_home.loading")
+    local Loading=assert(loadfile(PLUGIN_ROOT.."/moonflow_home/loading.lua"))()
+    package.loaded["moonflow_home.loading"]=Loading
     package.preload["moonflow_home.loading"]=original
     package.loaded[Hit]={stable=function()
         quote_calls=quote_calls+1;return {text="缓存一言",source="月读"}
@@ -185,15 +204,25 @@ check("native and legacy book openings share one full frame and strip-only progr
         if not legacy and not package.searchpath(Host,package.path)then return false end
         UI.broadcastEvent=function()end
         local R,Rolling={},{}
-        quote_calls,updates,fallback,native_progress=0,{},0,0
+        quote_calls=quote_calls or 0
+        local previous_quotes=quote_calls
+        updates,fallback,native_progress,labels={},0,0,{}
         local now=0
-        local cover_refreshes=0
+        local cover_refreshes,metadata_refreshes=0,0
         has_cover=not legacy
+        screen.isColorEnabled=function()return not legacy end
+        screen.hw_dithering=true
         package.loaded["ui/time"]={now=function()return now end,ms=function(n)return n end,s=function(n)return n*1000 end}
         screen.refreshFast=function(_,x,y,w,h)
-            if cover_rect and cover_rect.x==x and cover_rect.y==y and cover_rect.w==w and cover_rect.h==h then
-                cover_refreshes=cover_refreshes+1
+            assert(not (cover_rect and cover_rect.x==x and cover_rect.y==y and cover_rect.w==w and cover_rect.h==h),
+                "cover must not use the progress waveform")
+            if h>Theme.px(20)then
+                metadata_refreshes=metadata_refreshes+1
             else updates[#updates+1]={x=x,y=y,w=w,h=h} end
+        end
+        screen.refreshPartial=function(_,x,y,w,h,dither)
+            assert(cover_rect and cover_rect.x==x and cover_rect.y==y and cover_rect.w==w and cover_rect.h==h and dither)
+            cover_refreshes=cover_refreshes+1
         end
         screen.bb=Kit.canvas()
         package.loaded[Reader],package.loaded[RD]=R,Rolling
@@ -232,6 +261,10 @@ check("native and legacy book openings share one full frame and strip-only progr
             Loading.install(function()return enabled end)
             package.loaded[Host]=H
             H.patchOpen()
+            package.loaded["desktop.open"]={book=function(_,_,done)done(true)end}
+            Loading.observeLibrary()
+            package.loaded["desktop.open"].book(nil,{stable_id="book-id",source_id="local",
+                title="月读书名",authors="月读作者"})
             local function open(seamless)
                 R:showReader(seamless)
                 if enabled and not seamless then
@@ -242,6 +275,8 @@ check("native and legacy book openings share one full frame and strip-only progr
             end
             open()
             assert(shown==nil and #updates==2 and cover_refreshes==1)
+            assert(labels["缓存一言"].transparent and labels["“"].face)
+            assert(labels["月读书名"] and labels["月读作者"])
             ready()
             assert(cover_refreshes==1,"closed load screen must not repaint the cover")
             for _,r in ipairs(updates)do assert(r.w*r.h<first:getWidth()*first:getHeight()/100)end
@@ -256,7 +291,11 @@ check("native and legacy book openings share one full frame and strip-only progr
             package.loaded[Host]={}
             local Info={new=native}
             package.loaded[modal]=Info
-            function R:doShowReader()progress()end
+            function R:doShowReader()
+                Loading.fillMetadata("different.epub",{title="别的书"})
+                Loading.fillMetadata("book.epub",{title="原始元数据书名",authors={"甲","乙"}})
+                progress()
+            end
             function R:showReaderCoroutine(_,_,seamless)
                 local page=Info:new{timeout=0,invisible=seamless}
                 if page.covers_fullscreen then UI:show(page);paint();self:doShowReader()end
@@ -265,20 +304,28 @@ check("native and legacy book openings share one full frame and strip-only progr
         end
         R:showReader()
         assert(shown==nil and #updates==2)
+        assert(metadata_refreshes==1 and labels["原始元数据书名"] and labels["甲 · 乙"])
+        assert(not labels["别的书"] and labels["缓存一言"].transparent and labels["“"].face)
+        assert((quote_calls or 0)==math.max(1,previous_quotes))
         for _,r in ipairs(updates)do assert(r.w*r.h<first:getWidth()*first:getHeight()/100)end
         enabled=false;R:showReader();enabled=true
         R:showReader(true)
         assert(fallback==2 and #updates==2)
         if legacy then rolling:showEngineProgress(.4);assert(native_progress==1)end
     end
-    if exercise(false)then assert(quote_calls==0)end
+    if exercise(false)then assert(quote_calls==1)end
     exercise(true)
     assert(quote_calls==1)
     UI.show,UI.close,UI.broadcastEvent=oldShow,oldClose,oldBroadcast
     screen.bb,screen.refreshFast=oldbb,oldRefresh
+    screen.refreshPartial,screen.isColorEnabled,screen.hw_dithering=oldPartial,oldColor,oldDither
     package.loaded[Reader],package.loaded[RD],package.loaded[Host],package.loaded[Hit]=unpack(stored,1,4)
     package.loaded[modal],package.loaded["ui/time"]=oldInfo,Time
     Paths.coverPath,Image.widget=oldCoverPath,oldImage
+    package.loaded["desktop.open"]=oldOpen
+    package.loaded["moonflow_home.loading"]=oldLoading
+    package.loaded["ui/widget/overlapgroup"]=oldOverlap
+    Text.line,Text.box=oldLine,oldBox
     os.remove(cover_path)
     saved.loading_screen=savedOpen
 end)

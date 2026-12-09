@@ -51,6 +51,8 @@ function Moonflow:addToMainMenu(items)
     end}
 end
 function Moonflow:onDocSettingsLoad(docSettings,document)
+    local loading=package.loaded["moonflow_home.loading"]
+    if loading then loading.readSavedMetadata(docSettings,document)end
     local settings=package.loaded["utils.settings"]
     if settings and settings.getSource and settings.getSource("ext.moonflow").layout_default then
         require("moonflow_home.layout_presets").seed(docSettings,document)
@@ -61,6 +63,9 @@ function Moonflow:onDocSettingsLoad(docSettings,document)
     end
 end
 function Moonflow:onReaderReady()
+    local loading=package.loaded["moonflow_home.loading"]
+    local ui=self.ui
+    if loading and ui and ui.document then loading.fillMetadata(ui.document.file,ui.doc_props)end
     local Engine=require("moonflow_engine")
     if not Engine.install()then return end
     if Engine.attachSidebar then Engine.attachSidebar()end

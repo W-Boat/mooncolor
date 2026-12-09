@@ -142,7 +142,8 @@ check("narrow-companion-shows-placeholder-without-opening-window",function()
 end)
 check("all-companion-options-are-native-moon-settings-rows",function()
     local desc=dofile(PLUGIN_ROOT.."/moon_source.lua")
-    local desktop={updateView=function()end}
+    local refreshed=0
+    local desktop={updateView=function()end,settings_overlay={updateView=function()refreshed=refreshed+1 end}}
     local root=desc.provides.features.setting.entries(desktop)[1].page.sections()
     assert(#root==7)
     local sections=require("moonflow_home.menu").sections(desktop)
@@ -162,8 +163,9 @@ check("all-companion-options-are-native-moon-settings-rows",function()
     List.new=function(_,opts)choices=opts;return {show=function()end}end
     sourceRow.callback();assert(#choices.items==3)
     choices.on_select(choices.items[3].value);assert(require("moonflow_home.vendor.settings").source()=="custom")
-    aiRow.callback();assert(O.get("critter_ai"))
-    O.set("critter_ai",false);require("moonflow_home.vendor.settings").setSource("both")
+    aiRow.callback();assert(O.get("critter_ai") and refreshed==2)
+    aiRow.callback();assert(not O.get("critter_ai") and refreshed==3)
+    require("moonflow_home.vendor.settings").setSource("both")
     List.new=new;Row.widget=widget
 end)
 check("hosted-conversation-never-rebuilds-or-forces-a-repaint",function()
