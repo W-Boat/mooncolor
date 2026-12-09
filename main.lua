@@ -3,6 +3,11 @@ local Moonflow=require("ui/widget/container/widgetcontainer"):extend{name="moonf
 function Moonflow:init()
     if self.ui and self.ui.menu then self.ui.menu:registerToMainMenu(self)end
     if self.ui and self.ui.rolling then self:onDispatcherRegisterActions()end
+    -- Moon builds its desktop after plugin init and keeps that navigation widget.
+    if package.loaded["ui.themes.widgets.tabbar"] then
+        local Engine=require("moonflow_engine")
+        if Engine.installNavbar() and Engine.config().loading_screen then Engine.attachLoading()end
+    end
     local UI=require("ui/uimanager")
     local after_paint=UI.tickAfterNext or UI.nextTick
     after_paint(UI,function()require("moonflow_engine").install()end)

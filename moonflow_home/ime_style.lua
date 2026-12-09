@@ -134,6 +134,15 @@ end
 
 -- Keep KOReader's private-use icon glyphs on their original face. Changing the
 -- face of a normal label also invalidates its cached measurement and shaping.
+local function themedFace(faces, Theme, size)
+    local face = faces[size]
+    if face == nil then
+        face = Theme.face("cfont", size * 100 / Theme.scale()) or false
+        faces[size] = face
+    end
+    return face
+end
+
 local function styleLabels(node, frameWidth, faces, Theme, ink, muted, alternate)
     if type(node) ~= "table" then return end
     if node.text and node.face and node.free then
@@ -143,11 +152,7 @@ local function styleLabels(node, frameWidth, faces, Theme, ink, muted, alternate
         local icon = text:find("\238[\128-\191][\128-\191]")
             or text:find("\239[\128-\163][\128-\191]")
         if size and not icon then
-            local face = faces[size]
-            if face == nil then
-                face = Theme.face("cfont", size * 100 / Theme.scale()) or false
-                faces[size] = face
-            end
+            local face = themedFace(faces, Theme, size)
             if face and node.face ~= face then
                 node.face = face
                 local width = alternate and node.max_width or frameWidth
@@ -237,19 +242,15 @@ function M.install(assign)
     if not ok or type(Strip.new) ~= "function" or type(Strip.paintTo) ~= "function" then return end
     local BB = require("ffi/blitbuffer")
     local Theme = require("ui.themes")
+    local Font = require("ui/font")
     local Geometry = require("ui/geometry")
     local original = Strip.new
-    local cached_theme,cached_accent,cached_color,cached_style,cached_palette,cached_faces,cached_scale
+    local cached_theme,cached_accent,cached_color,cached_style,cached_palette
+    local cached_faces,cached_scale,cached_font
     assign(Strip, "new", function(class, opts)
         local strip = original(class, opts)
         local style = Options.get("ime_clean_style")
         if style == "native" then return strip end
-        local face = opts.face
-        -- Preserve Moon's candidate font and its native measurement path while
-        -- typing. The themed face is still used on key labels and the empty hint.
-        if style == "white" and face and face.orig_size then
-            strip.face = Theme.face("cfont", face.orig_size * 100 / Theme.scale()) or face
-        end
         strip.moonflow_style = style
         local theme=Theme.current()
         local scale=Theme.scale()
@@ -257,10 +258,19 @@ function M.install(assign)
         local color=(not device.hasColorScreen or device:hasColorScreen())
             and (not device.screen.isColorEnabled or device.screen:isColorEnabled())
         if not cached_palette or theme~=cached_theme or theme.color.accent~=cached_accent
-            or color~=cached_color or style~=cached_style or scale~=cached_scale then
-            cached_theme,cached_accent,cached_color,cached_style,cached_scale=theme,theme.color.accent,color,style,scale
+            or color~=cached_color or style~=cached_style then
+            cached_theme,cached_accent,cached_color,cached_style=theme,theme.color.accent,color,style
             cached_palette=palette(BB,Theme,style)
+        end
+        local font = Font.fontmap and Font.fontmap.cfont
+        if not cached_faces or cached_font ~= font or cached_scale ~= scale then
+            cached_font,cached_scale=font,scale
             cached_faces={}
+        end
+        -- Set the face before Moon creates or measures any candidate widgets.
+        local face = strip.face
+        if face and face.orig_size then
+            strip.face = themedFace(cached_faces, Theme, face.orig_size) or face
         end
         strip.moonflow_colors = cached_palette
         strip.moonflow_faces = cached_faces

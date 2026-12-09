@@ -101,10 +101,22 @@ Theme=require("ui.themes");Tabbar=require("ui.themes.widgets.tabbar")
 original={theme=Theme.current,bb=BB.Color8,box=require("ui.themes.widgets.box").paintTo,
     dirty=UI.setDirty,close=UI.close,widget=Tabbar.widget,height=Tabbar.height,
     plain=Tabbar.plain,plainHeight=Tabbar.plainHeight}
-Engine=require("moonflow_engine");assert(Engine.install(),Engine.error)
+Engine=require("moonflow_engine")
+local afterPaint=UI.tickAfterNext
+local delayed
+UI.tickAfterNext=function(_,fn)delayed=fn end
+dofile(PLUGIN_ROOT.."/main.lua"):init()
+assert(delayed and not Engine.installed and Engine.coverage.navbar)
+local firstBar=Tabbar.widget{width=600,tabs={{id="home",text="首页",icon="home"}},active="home"}
+assert(firstBar:getSize().h==Theme.px(48),"first desktop frame must use saved style")
+assert(saves==0,"first frame must not rewrite navigation settings")
+delayed()
+UI.tickAfterNext=afterPaint
+assert(Engine.installed,Engine.error)
 assert(not package.loaded["moonflow_home.loading"])
 saved.loading_screen=nil;Engine.reload()
 results={}
+results[1]={name="First desktop frame uses persisted navigation before deferred hooks",passed=true}
 function check(name,fn)
     local ok,err=pcall(fn);assert(ok,name..": "..tostring(err))
     results[#results+1]={name=name,passed=true}

@@ -128,6 +128,7 @@ check("native and legacy book openings share one full frame and strip-only progr
     local UI=require("ui/uimanager")
     local shown,first,updates,fallback,quote_calls,native_progress
     local oldShow,oldClose,oldForce,oldTick=UI.show,UI.close,UI.forceRePaint,UI.nextTick
+    local oldBroadcast=UI.broadcastEvent
     local screen=Device.screen
     local oldbb,oldRefresh=screen.bb,screen.refreshFast
     local Time=package.loaded["ui/time"]
@@ -162,6 +163,7 @@ check("native and legacy book openings share one full frame and strip-only progr
     end
     local function exercise(legacy)
         if not legacy and not package.searchpath(Host,package.path)then return false end
+        UI.broadcastEvent=function()end
         local R,Rolling={},{}
         quote_calls,updates,fallback,native_progress=0,{},0,0
         local now=0
@@ -178,10 +180,14 @@ check("native and legacy book openings share one full frame and strip-only progr
             end
         end
         local function native()fallback=fallback+1;return {}end
+        function R:showReader(seamless)
+            UI:broadcastEvent{handler="onShowingReader"}
+            return self:showReaderCoroutine("book.epub",nil,seamless)
+        end
         if not legacy then
             local H=assert(loadfile(package.searchpath(Host,package.path)))()
             H.opening_name="月读书名"
-            package.loaded[Host]=H
+            package.loaded[Host]={patchOpen=function()error("wrong Moon progress module")end}
             local function info(_,opts)
                 opts.onShow=function()fallback=fallback+1 end
                 return opts
@@ -198,9 +204,10 @@ check("native and legacy book openings share one full frame and strip-only progr
                 end
             end
             Loading.install(function()return enabled end)
+            package.loaded[Host]=H
             H.patchOpen()
             local function open(seamless)
-                R:showReaderCoroutine("book.epub",nil,seamless)
+                R:showReader(seamless)
                 pending()
             end
             open()
@@ -224,17 +231,17 @@ check("native and legacy book openings share one full frame and strip-only progr
             end
             Loading.install(function()return enabled end)
         end
-        R:showReaderCoroutine("book.epub")
+        R:showReader()
         assert(shown==nil and #updates==2)
         for _,r in ipairs(updates)do assert(r.w*r.h<first:getWidth()*first:getHeight()/100)end
-        enabled=false;R:showReaderCoroutine("book.epub");enabled=true
-        R:showReaderCoroutine("book.epub",nil,true)
+        enabled=false;R:showReader();enabled=true
+        R:showReader(true)
         assert(fallback==2 and #updates==2)
         if legacy then rolling:showEngineProgress(.4);assert(native_progress==1)end
     end
     if exercise(false)then assert(quote_calls==1)end
     exercise(true)
-    UI.show,UI.close=oldShow,oldClose
+    UI.show,UI.close,UI.broadcastEvent=oldShow,oldClose,oldBroadcast
     screen.bb,screen.refreshFast=oldbb,oldRefresh
     package.loaded[Reader],package.loaded[RD],package.loaded[Host],package.loaded[Hit]=unpack(stored,1,4)
     package.loaded[modal],package.loaded["ui/time"]=oldInfo,Time

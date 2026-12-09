@@ -148,7 +148,7 @@ function M.readerSettings(desktop)
     Overlay.push(desktop,{title=_("阅读快捷面板"),sections=function()
         local active,hidden,positions={},{},{}
         for _,item in ipairs(Panel.options())do positions[item.id]=item.position end
-        for _,item in ipairs(reader_tools)do
+        for _index,item in ipairs(reader_tools)do
             local id=item.id=="reflow" and item.id or prefix..item.id
             local entry={id=id,icon=item.icon,title=_(item.title),position=positions[id]}
             local list=entry.position and active or hidden

@@ -192,10 +192,16 @@ check("reader tools are added to Moon's panel once and respect later changes",fu
     local actions={"toc","ext.moonflow.reading_style","ext.moonflow.story_clock","reflow","ext.moonflow.sigil"}
     package.loaded[mod]={options=function()
         local options={}
-        for i,id in ipairs(actions)do options[i]={id=id,position=i==1 and 1 or nil}end
+        for i,id in ipairs(actions)do
+            options[i]={id=id,position=i<=2 and i or nil}
+        end
         return options
-    end}
-    Settings.get=function(section)assert(section=="features.panel");return panel_config end
+    end,swap=function(a,b)assert(a=="ext.moonflow.reading_style" and b=="reflow")end,
+        setEnabled=function(id,on)assert(id=="ext.moonflow.story_clock" and on)end}
+    Settings.get=function(section)
+        if section=="features.panel" then return panel_config end
+        return get(section)
+    end
     Settings.save=function(section,config)assert(section=="features.panel" and config==panel_config);flushes=flushes+1 end
     local Copilot=require("moonflow_home.copilot")
     Copilot.syncReaderActions()
@@ -203,6 +209,17 @@ check("reader tools are added to Moon's panel once and respect later changes",fu
     panel_config.quick_panel_reader_actions={"toc"}
     Copilot.syncReaderActions()
     assert(flushes==1 and #panel_config.quick_panel_reader_actions==1)
+    local overlayName="desktop.pages.setting.overlay"
+    local Overlay=package.loaded[overlayName]
+    local page
+    package.loaded[overlayName]={push=function(_,spec)page=spec end}
+    Copilot.readerSettings({})
+    local sections=page.sections()
+    assert(#sections[1].rows==1 and #sections[2].rows==3)
+    for _index,section in ipairs(sections)do
+        for _row,row in ipairs(section.rows)do row(600):paintTo(Kit.canvas(),0,0) end
+    end
+    package.loaded[overlayName]=Overlay
     saved.reader_tools_registered=marker
     Settings.get,Settings.save,package.loaded[mod]=get,save,old
 end)

@@ -28,18 +28,34 @@ function Engine.status()
     if not Engine.installed then return Engine.error or "尚未接入月读"end
     return Engine.config().enabled and "底栏增强已启用" or "已关闭"
 end
-function Engine.install()
-    if Engine.installed then return true end
+local function installHooks(hooks)
     local undo={}
     local function assign(object,key,value)
         undo[#undo+1]={object=object,key=key,old=object[key]}
         object[key]=value
     end
-    local ok,err=pcall(function()
+    local ok,err=pcall(hooks,assign)
+    if not ok then
+        for i=#undo,1,-1 do local item=undo[i];item.object[item.key]=item.old end
+    end
+    return ok,err
+end
+function Engine.installNavbar()
+    if Engine.coverage.navbar then return true end
+    local ok,err=installHooks(function(assign)
         Settings=require("utils.settings")
         assert(type(Settings.getSource)=="function"and type(Settings.saveSource)=="function","请更新月读")
         require("moonflow_migrate").run()
+        Engine.reload()
         require("moonflow_nav").install(Engine,assign)
+    end)
+    if not ok then Engine.error="moonflow 未启用："..tostring(err) end
+    return ok
+end
+function Engine.install()
+    if Engine.installed then return true end
+    if not Engine.installNavbar()then return false end
+    local ok,err=installHooks(function(assign)
         require("moonflow_home.statusbar").install(Engine,assign)
         local ok,Ext=pcall(require,"utils.extension")
         if ok and Ext.POINTS and Ext.POINTS["reader.chapter_variant"] then
@@ -63,7 +79,6 @@ function Engine.install()
         require("moonflow_home.panel").attach(require("moonflow_home.options").get("critter_panel"))
     end)
     if not ok then
-        for i=#undo,1,-1 do local item=undo[i];item.object[item.key]=item.old end
         Engine.error="moonflow 未启用："..tostring(err)
         return false
     end

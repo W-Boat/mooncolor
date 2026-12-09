@@ -140,11 +140,11 @@ function Nav.install(Engine,assign)
         return VG:new{align="left",Box:new{style={bg=t.color.rule},width=opts.width,height=rule},row}
     end
     assign(Tabbar,"height",function()
-        if not Engine.installed or not Engine.config().enabled then return height()end
+        if not Engine.config().enabled then return height()end
         return barHeight()
     end)
     local function renderBar(native,opts,plain)
-        if not Engine.installed or not Engine.config().enabled or #opts.tabs==0 then return native(opts)end
+        if not Engine.config().enabled or #opts.tabs==0 then return native(opts)end
         if context=="navbar"then
             local tabs=opts.tabs
             -- Lookup can be loaded and opened before ReaderReady attaches its
@@ -170,7 +170,7 @@ function Nav.install(Engine,assign)
     local plain,plainHeight=Tabbar.plain,Tabbar.plainHeight
     if type(plain)=="function"and type(plainHeight)=="function"then
         assign(Tabbar,"plainHeight",function()
-            if readingBar()and Engine.installed and Engine.config().enabled then return barHeight()end
+            if readingBar()and Engine.config().enabled then return barHeight()end
             return plainHeight()
         end)
         assign(Tabbar,"plain",function(opts)

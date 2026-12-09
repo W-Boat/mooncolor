@@ -190,82 +190,57 @@ local function scopeFactory(class,selected,factory,open,...)
     return unpack(result,2)
 end
 
-function M.install(enabled)
-    local wrapped
-    local ok,host=pcall(require,"reader.engine_progress")
-    if ok and type(host.patchOpen)=="function"then
-        local patch=host.patchOpen
-        local function attach(Reader)
-            local open=Reader.showReaderCoroutine
-            if open==wrapped then return end
-            wrapped=function(self,file,provider,seamless)
-                local book=M.opening_book
-                M.opening_book=nil
-                if seamless or not enabled()then return open(self,file,provider,seamless)end
-                local Dialog=require("ui.themes.widgets.progress_dialog")
-                local show,title=Dialog.show,host.opening_name
-                if book and title==book.title then title=book end
-                function Dialog:show(...)
-                    -- Moon assigns this slot before showing the dialog.
-                    if Reader._book_open_dialog==self then
-                        Dialog.show=show
-                        local ok,page=pcall(make,file,title)
-                        if ok then
-                            Reader._book_open_dialog=page
-                            if self.free then self:free()end
-                            return page:show()
-                        end
-                        require("logger").warn("moonflow opening view",page)
-                    end
-                    return show(self,...)
-                end
-                local result={pcall(open,self,file,provider,seamless)}
-                Dialog.show=show
-                if not result[1]then
-                    local page=Reader._book_open_dialog
-                    if page and page._moonflow_opening then Reader._book_open_dialog=nil;page:close()end
-                    error(result[2],0)
-                end
-                return unpack(result,2)
-            end
-            Reader.showReaderCoroutine=wrapped
-            if not Reader._moonflow_open_exit then
-                closeOnReaderExit(Reader,function()
-                    local page=Reader._book_open_dialog
-                    if page and page._moonflow_opening then
-                        Reader._book_open_dialog=nil
-                        page:close()
-                    end
-                end)
-                Reader._moonflow_open_exit=true
-            end
+local modern_hooks=setmetatable({},{__mode="k"})
+local function attachModern(Reader,enabled)
+    local open=Reader.showReaderCoroutine
+    if type(open)~="function" or open==modern_hooks[Reader]then return end
+    local function close()
+        local page=Reader._book_open_dialog
+        if page and page._moonflow_opening then
+            Reader._book_open_dialog=nil
+            page:close()
         end
-        function host.patchOpen(...)
-            patch(...)
-            attach(require("apps/reader/readerui"))
-        end
-        -- A book may already have installed Moon's coroutine. Otherwise wait
-        -- until Moon chooses to install it, without loading the reader on Home.
-        local Reader=package.loaded["apps/reader/readerui"]
-        if Reader and Reader._book_open_patched then attach(Reader);return true end
-        -- Install on native KOReader too. Moon overwrites this coroutine on
-        -- its first library open, then the hook above attaches to that version.
     end
+    local function wrapped(self,file,provider,seamless)
+        local book=M.opening_book
+        M.opening_book=nil
+        if seamless or not enabled()then return open(self,file,provider,seamless)end
+        local UI=require("ui/uimanager")
+        local show=UI.show
+        local host=package.loaded["reader.engine_progress"]
+        local title=host and host.opening_name
+        if book and (not title or title==book.title) then title=book end
+        function UI:show(widget,...)
+            -- Moon assigns this slot before showing the dialog.
+            if widget and Reader._book_open_dialog==widget then
+                UI.show=show
+                local ok,page=pcall(make,file,title)
+                if ok then
+                    Reader._book_open_dialog=page
+                    if widget.free then widget:free()end
+                    return page:show()
+                end
+                require("logger").warn("moonflow opening view",page)
+            end
+            return show(self,widget,...)
+        end
+        local result={pcall(open,self,file,provider,seamless)}
+        UI.show=show
+        if not result[1]then close();error(result[2],0)end
+        return unpack(result,2)
+    end
+    Reader.showReaderCoroutine=wrapped
+    modern_hooks[Reader]=wrapped
+    if not Reader._moonflow_open_exit then
+        closeOnReaderExit(Reader,close)
+        Reader._moonflow_open_exit=true
+    end
+end
 
-    local Reader=package.loaded["apps/reader/readerui"]
-    if not Reader then
-        if not (ok and type(host.patchOpen)=="function") then
-            M.beforeLibraryOpen=function()
-                if not enabled() then return end
-                local ok,installed=pcall(function()
-                    require("apps/reader/readerui")
-                    return M.install(enabled)
-                end)
-                if ok and installed then M.beforeLibraryOpen=nil end
-            end
-        end
-        return true
-    end
+local legacy_hooks=setmetatable({},{__mode="k"})
+local function attachLegacy(Reader,enabled)
+    local open=Reader.showReaderCoroutine
+    if type(open)~="function" or legacy_hooks[Reader]==open then return end
     local Info=require("ui/widget/infomessage")
     local Rolling=require("apps/reader/modules/readerrolling")
     local screen=require("device").screen
@@ -276,8 +251,7 @@ function M.install(enabled)
         view,path,next_update=nil,nil,nil
         if old then old:close()end
     end
-    local open,progress=Reader.showReaderCoroutine,Rolling.showEngineProgress
-    if type(open)~="function" then return ok and type(host.patchOpen)=="function" end
+    local progress=Rolling.showEngineProgress
     function Reader:showReaderCoroutine(file,provider,seamless)
         close()
         if seamless or not enabled()then return open(self,file,provider,seamless)end
@@ -290,6 +264,7 @@ function M.install(enabled)
         if not result[1]then close();error(result[2],0)end
         return unpack(result,2)
     end
+    legacy_hooks[Reader]=Reader.showReaderCoroutine
     function Rolling:showEngineProgress(fraction)
         if not(view and self.ui and self.ui.document and self.ui.document.file==path)then return progress(self,fraction)end
         if fraction==nil then next_update=nil;return end
@@ -314,6 +289,27 @@ function M.install(enabled)
             return unpack(result,2)
         end
     end
+end
+
+function M.install(enabled)
+    local function attach()
+        local Reader=package.loaded["apps/reader/readerui"]
+        if not Reader then return end
+        if Reader._book_open_patched then attachModern(Reader,enabled)
+        else attachLegacy(Reader,enabled)end
+    end
+    local UI=require("ui/uimanager")
+    local broadcast=UI.broadcastEvent
+    if type(broadcast)~="function"then return false end
+    -- Moon can replace ReaderUI's opening coroutine on its first book.
+    -- ShowingReader is sent after that replacement and before it is invoked.
+    function UI:broadcastEvent(event)
+        if event.handler=="onShowingReader" and enabled()then
+            local ok,err=pcall(attach)
+            if not ok then require("logger").warn("moonflow opening hook",err)end
+        end
+        return broadcast(self,event)
+    end
     return true
 end
 
@@ -323,7 +319,6 @@ function M.observeLibrary()
     DesktopOpen._moonflow_metadata=true
     local open=DesktopOpen.book
     function DesktopOpen.book(plugin,book,...)
-        if M.beforeLibraryOpen then M.beforeLibraryOpen()end
         M.opening_book=book
         return open(plugin,book,...)
     end

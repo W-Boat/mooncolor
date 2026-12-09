@@ -416,7 +416,11 @@ check("Moon IME themes style actual letter keys without touching native keyboard
     local O = require("moonflow_home.options")
     local oldStyle = O.get("ime_clean_style")
     local Strip, Keyboard = {}, {}
-    local originalFace, themedFace = {orig_size=18}, {orig_size=18}
+    local originalFace, themedFace, updatedFace = {orig_size=18}, {orig_size=18}, {orig_size=18}
+    local Font=require("ui/font")
+    local oldFontmap=Font.fontmap
+    Font.fontmap={cfont="first"}
+    local faceLookups=0
     function Strip:new(opts) return setmetatable(opts, {__index=self}) end
     function Strip:paintTo() end
     local function paintFrame(self)
@@ -436,7 +440,10 @@ check("Moon IME themes style actual letter keys without touching native keyboard
     end
     package.loaded[stripModule], package.loaded[keyboardModule] = Strip, Keyboard
     require("moonflow_home.ime_style").install(function(object,key,value)object[key]=value end)
-    Theme.face=function()return themedFace end
+    Theme.face=function()
+        faceLookups=faceLookups+1
+        return Font.fontmap.cfont=="first" and themedFace or updatedFace
+    end
     Device.hasColorScreen=function()return true end
     Device.screen.isColorEnabled=function()return true end
     Theme.current=function()
@@ -469,7 +476,7 @@ check("Moon IME themes style actual letter keys without touching native keyboard
     },0,0)
     assert(frame.paints==1 and frame.background==background and fills<2*frame.radius+1)
     O.set("ime_key_radius",0)
-    assert(not kb.key.flash_keyboard and not kb.shift.flash_keyboard and kb.strip.face==originalFace)
+    assert(not kb.key.flash_keyboard and not kb.shift.flash_keyboard and kb.strip.face==themedFace and faceLookups==1)
     local bb=Kit.canvas()
     kb.strip:paintTo(bb,0,0)
     assert(kb.strip.moonflow_hint and bb.ops[1].rgb)
@@ -491,6 +498,13 @@ check("Moon IME themes style actual letter keys without touching native keyboard
     kb:initLayer(true)
     assert(kb.letter.fgcolor==245 and kb.key[1].background==0x1B1C1D)
     Theme.current=day
+    Font.fontmap.cfont="second"
+    kb:initLayer(true)
+    assert(kb.strip.face==updatedFace and kb.letter.face==updatedFace and faceLookups<4)
+    O.set("ime_clean_style","white")
+    kb:initLayer(true)
+    assert(kb.strip.face==updatedFace)
+    O.set("ime_clean_style","theme")
     Device.screen.isColorEnabled=function()return false end
     kb:initLayer(true)
     assert(BB.isColor8(kb.key[1].background) and BB.isColor8(kb[1][1].background))
@@ -502,6 +516,7 @@ check("Moon IME themes style actual letter keys without touching native keyboard
     O.set("ime_clean_style",oldStyle)
     Device.hasColorScreen,Device.screen.isColorEnabled=oldColor,oldColorEnabled
     Theme.current,Theme.face=oldTheme,oldFace
+    Font.fontmap=oldFontmap
     BB.COLOR_LIGHT_GRAY=oldLightGray
     package.loaded[stripModule],package.loaded[keyboardModule]=oldStrip,oldKeyboard
 end)
