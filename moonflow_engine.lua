@@ -65,6 +65,10 @@ function Engine.install()
     Engine.installed,Engine.error=true,nil
     return true
 end
+function Engine.attachReflow()
+    local installed,reflow_error=pcall(function()require("moonflow_home.reflow").install()end)
+    if not installed then require("logger").warn("moonflow reflow",reflow_error)end
+end
 function Engine.attachLoading()
     if Engine.coverage.loading_screen then return true end
     local ok,installed=pcall(function()

@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 import re
 import sys
+from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile
 
 root = Path(__file__).resolve().parents[1]
@@ -47,3 +48,18 @@ with ZipFile(archive) as zipped:
 digest = sha256(archive.read_bytes()).hexdigest()
 (output / f"{archive.stem}.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
 print(f"{archive.name}: {len(files)} files, SHA-256 {digest}")
+
+sigil = root / "desktop" / "SigilMoonflow"
+manifest = ElementTree.parse(sigil / "plugin.xml").getroot()
+assert manifest.findtext("name") == sigil.name and manifest.findtext("type") == "output"
+compile((sigil / "plugin.py").read_bytes(), "plugin.py", "exec")
+sigil_archive = output / f"{sigil.name}-{manifest.findtext('version')}.zip"
+with ZipFile(sigil_archive, "w", ZIP_DEFLATED) as zipped:
+    for filename in ("plugin.xml", "plugin.py"):
+        zipped.write(sigil / filename, f"{sigil.name}/{filename}")
+    zipped.write(root / "LICENSE", f"{sigil.name}/LICENSE")
+with ZipFile(sigil_archive) as zipped:
+    assert zipped.testzip() is None
+digest = sha256(sigil_archive.read_bytes()).hexdigest()
+(output / f"{sigil_archive.stem}.sha256").write_text(f"{digest}  {sigil_archive.name}\n", encoding="ascii")
+print(f"{sigil_archive.name}: SHA-256 {digest}")

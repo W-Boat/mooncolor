@@ -1,6 +1,6 @@
 # Moonflow
 
-Moonflow 是 [月读](https://moon.ankio.net/) 的可选扩展，为 KOReader 增加像素读书伴侣、阅读辅助工具和墨水屏界面选项。
+Moonflow 是运行在 KOReader 上的月读扩展，提供像素读书伴侣、正文排版、EPUB 工具和墨水屏界面选项。[月读](https://moon.ankio.net/)
 
 ## 致谢
 
@@ -8,22 +8,43 @@ Moonflow 是 [月读](https://moon.ankio.net/) 的可选扩展，为 KOReader �
 - 感谢 **SimpleUI** 的作者与贡献者。像素读书伴侣基于 SimpleUI 的 Tiny Critter，阅读热力图和部分底栏样式也沿用了该项目的设计与实现。[SimpleUI](https://github.com/doctorhetfield-cmd/simpleui.koplugin)
 - 感谢 **Bookends** 的作者与贡献者。Moonflow 的页眉页脚托管复用 Bookends 的设置、预设和绘制能力。[Bookends](https://github.com/AndyHazz/bookends.koplugin)
 - 感谢 **THE-XSX** 的文笺为正文强调样式提供灵感，也感谢 **InkLyrics** 提供可接入的电脑歌词服务。[文笺](https://github.com/THE-XSX/typefolio.koplugin) · [InkLyrics](https://github.com/THE-XSX/InkLyrics)
+- 感谢 **Sigil** 提供编辑快照接口。TXT 的卷章与编号形式参考了 **Reeden** 的公开分章示例。[Sigil 插件文档](https://sigil-ebook.com/sigil/plugins/) · [Reeden 分章示例](https://docs.reeden.app/custom_rules)
 
 ## 安装与更新
 
-1. 从 [GitHub Releases](https://github.com/W-Boat/moonflow/releases) 下载 Moonflow 安装包。
+1. 打开 [下载页](https://github.com/W-Boat/moonflow/releases/latest)，选择文件名以 `moonflow.koplugin-` 开头的 ZIP。
 2. 退出 KOReader，把解压后的 `moonflow.koplugin` 放进 KOReader 的 `plugins/` 目录。已有安装请替换整个插件目录。
 3. 重启 KOReader，进入 **月读 → 设置 → Moonflow**。
 
-「版本与维护」里的「检查更新」复用月读的插件市场和安装确认流程。也可以从发布页手动下载安装包。
+在 **Moonflow → 版本与维护 → 检查更新** 可通过月读插件市场更新。使用 Sigil 联动时，还需要从同一下载页获取以 `SigilMoonflow-` 开头的桌面插件 ZIP。
 
-## 首页歌词
+| 想做什么 | 从这里开始 |
+| --- | --- |
+| 添加伴侣、热力图或歌词 | 月读首页 → 编辑 → 添加组件 |
+| 聊聊正在读的书、管理阅读目标 | [像素读书伴侣与阅读副驾驶](#像素读书伴侣) |
+| 管理正文样式、页眉页脚或划词操作 | [阅读扩展](#阅读扩展) |
+| 导入 Sigil 快照，或把 TXT、Markdown 转为 EPUB | [EPUB 工具](#epub-工具) |
+| 调整底栏、状态栏或阅读热力图 | [底栏、状态栏与热力图](#底栏状态栏与热力图) |
 
-1. 在同一局域网的 Windows 或 macOS 电脑上启动 InkLyrics，开始播放音乐。
-2. 在 **月读 → 设置 → Moonflow → InkLyrics 歌词** 查找电脑，或填写其局域网 IPv4 地址。默认端口为 `18923`。
-3. 在 **月读首页 → 编辑 → 添加组件** 添加「正在播放 · InkLyrics」。卡片显示歌名、艺人、专辑、当前歌词及可用的译文。长按卡片可换电脑地址，点按可重连。
+## EPUB 工具
 
-卡片仅在可见时保持连接，每次显示内容有变化才局部刷新。歌词查询和媒体会话由 InkLyrics 电脑端提供。
+### 从 Sigil 导入当前书稿
+
+1. 在电脑的 Sigil 中打开 **插件 → 管理插件 → 添加插件**，选中下载的 `SigilMoonflow-*.zip` 原文件。桌面插件需要 Sigil 使用带 PySide6 的 Python 环境。[Sigil 插件安装文档](https://sigil-ebook.com/sigil/plugins/)
+2. 在 Sigil 打开书稿，运行 **插件 → 输出 → SigilMoonflow**，保持分享窗口开启。
+3. 阅读器连接同一局域网，进入 **月读 → 设置 → Moonflow → EPUB 工具 → 连接 Sigil**。搜索并选择会话，输入 Sigil 的 8 位配对码。也可以使用窗口中的 IPv4 地址和端口手动连接。
+
+每次运行桌面插件都会生成当前书稿的快照，包含尚未保存的编辑。月读将快照导入已配置的本地书库并打开。继续修改后，重新运行桌面插件即可导入新快照。
+
+### 重建 EPUB 与 TXT 分章
+
+打开书后，从月读阅读快捷面板选择 **转为 EPUB**。转换时可写入当前月读排版 CSS、已启用的 KOReader 样式微调和 Moonflow 正文样式，生成的 EPUB 副本保留这些样式设置。涉及自定义字体的样式依赖阅读器上安装的字体。
+
+TXT 可选月读自动识别、卷章标题、卷章与编号标题、连续正文，或在支持时按 Markdown 解析。在 **Moonflow → EPUB 工具** 可分别关闭「重建时写入当前样式」和「重建时选择 TXT 分章规则」。关闭分章选择后，月读继续自动识别。
+
+### Markdown 转为 EPUB
+
+从 **Moonflow → EPUB 工具 → Markdown 转为 EPUB** 选择本机的 `.md` 或 `.markdown`，转换后导入月读本地书库。一级和二级标题生成目录，列表、引用和表格保留结构，长代码在墨水屏上折行，图片显示替代文字。此功能需要月读提供 Markdown 转换接口。
 
 ## 像素读书伴侣
 
@@ -72,5 +93,13 @@ Moonflow 是 [月读](https://moon.ankio.net/) 的可选扩展，为 KOReader �
 - **底栏**。桌面与阅读侧栏可分别选择月读原样式、胶囊、底部短线、圆角色块、顶部指示线、圆点、SimpleUI 通栏线或悬浮圆角。正文查询面板跟随阅读侧栏设置。支持隐藏文字和紧凑布局。
 - **状态栏**。黑白屏和彩屏都可调整背景圆角。彩屏设备还可选择背景、文字和图标颜色，支持预设、HEX 色值及对比度保护。
 - **阅读热力图**。从首页编辑器添加，可选日历方格、星期 × 时段或小时柱图。点按查看全屏历史，长按设置周数、方格大小和图例。数字选项使用月读的加减选择器。
+
+## 首页歌词
+
+1. 在同一局域网的 Windows 或 macOS 电脑上启动 InkLyrics，开始播放音乐。
+2. 在 **月读 → 设置 → Moonflow → InkLyrics 歌词** 查找电脑，或填写其局域网 IPv4 地址。默认端口为 `18923`。
+3. 在 **月读首页 → 编辑 → 添加组件** 添加「正在播放 · InkLyrics」。卡片显示歌名、艺人、专辑、当前歌词及可用的译文。长按卡片可换电脑地址，点按可重连。
+
+卡片仅在可见时保持连接，内容变化时局部刷新。歌词查询和媒体会话由 InkLyrics 电脑端提供。
 
 角色、字体及其他素材的授权见 [第三方说明](THIRD_PARTY.md)。

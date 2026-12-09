@@ -107,6 +107,28 @@ local function entries(desktop)
                     subtitle=_("内置预设、AI 新建与恢复原文"),
                     callback=function()require("moonflow_home.reading_style").open(nil,desktop)end}end,
             }},
+            {title=_("EPUB 工具"),rows={
+                function(width)return row{width=width,title=_("连接 Sigil"),kind="nav",icon="wifi_find",
+                    callback=function()require("moonflow_home.sigil").open(desktop)end}end,
+                function(width)return row{width=width,title=_("Markdown 转为 EPUB"),kind="nav",icon="markdown",
+                    callback=function()require("moonflow_home.reflow").pickMarkdown(desktop)end}end,
+                function(width)
+                    local Options=require("moonflow_home.options")
+                    return row{width=width,title=_("重建时写入当前样式"),icon="palette",toggle=Options.get("reflow_embed_styles"),
+                        callback=function()
+                            Options.set("reflow_embed_styles",not Options.get("reflow_embed_styles"))
+                            if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+                        end}
+                end,
+                function(width)
+                    local Options=require("moonflow_home.options")
+                    return row{width=width,title=_("重建时选择 TXT 分章规则"),icon="format_list_numbered",
+                        toggle=Options.get("reflow_ask_chapters"),callback=function()
+                            Options.set("reflow_ask_chapters",not Options.get("reflow_ask_chapters"))
+                            if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+                        end}
+                end,
+            }},
             {title=_("版本与维护"),rows={
                 function(width)return row{width=width,title=_("当前版本"),icon="info",status=Engine.VERSION,chevron=false}end,
                 function(width)return row{width=width,title=_("检查更新"),icon="system_update",
@@ -131,6 +153,7 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
     },features={setting={entries=entries},panel="moonflow_home.copilot",hooks={onReaderReady=function(plugin)
         if Engine.attachSidebar then Engine.attachSidebar()end
         if Engine.attachLookup then Engine.attachLookup()end
+        Engine.attachReflow()
         require("moonflow_home.panel").attach(false)
         local ui=plugin and plugin.ui
         if ui and ui.highlight then

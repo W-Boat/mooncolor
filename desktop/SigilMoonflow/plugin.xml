@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin>
+  <name>SigilMoonflow</name>
+  <type>output</type>
+  <author>Moonflow contributors</author>
+  <description>Share an EPUB editing snapshot with Moonflow over the local network.</description>
+  <engine>python3</engine>
+  <version>1.0.0</version>
+  <autostart>true</autostart>
+</plugin>

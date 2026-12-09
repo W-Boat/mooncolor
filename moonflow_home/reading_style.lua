@@ -51,6 +51,13 @@ local function get(identity)
     local key=styleKey(identity)
     return key and type(map)=="table" and map[key] or nil
 end
+function M.exportStyle(identity)
+    local mode=get(identity)
+    local preset=mode and known(mode)
+    if not preset then return end
+    local anchor=Custom.anchor(styleKey(identity),preset)
+    return preset.css and preset or mode,anchor
+end
 local function set(identity,mode)
     local s=settings()
     local key=styleKey(identity)

@@ -7,7 +7,7 @@ M.modes={
     {"hours","星期 × 时段","按星期和小时查看常读时段"},
     {"bars","小时柱图","按小时比较阅读时长"},
 }
-local defaults={role_chat=false,bookends_managed=false,ime_clean_style="native",ime_key_radius=0,critter="suey",critter_side="left",critter_goal=15,critter_annual_goal=12,critter_align="center",critter_scale=100,
+local defaults={role_chat=false,bookends_managed=false,reflow_embed_styles=true,reflow_ask_chapters=true,ime_clean_style="native",ime_key_radius=0,critter="suey",critter_side="left",critter_goal=15,critter_annual_goal=12,critter_align="center",critter_scale=100,
     critter_font="pixel",critter_detail_font="pixel",critter_text_size=100,critter_detail_size=100,critter_text_bold=true,critter_detail_bold=false,
     critter_panel=false,critter_panel_side="left",critter_panel_align="center",critter_panel_scale=100,
     critter_ai=false,critter_ai_auto=false,critter_ai_day="",critter_moon_goal=false,

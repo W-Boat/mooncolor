@@ -69,6 +69,8 @@ local function closeRoleChat(ui)
     if chat then chat.cancel(ui)end
 end
 function Moonflow:onSuspend()
+    local Sigil=package.loaded["moonflow_home.sigil"]
+    if Sigil then Sigil.cancel()end
     closeRoleChat(self.ui)
     local S=package.loaded["moonflow_home.session"];if S then S.pause()end
     local Store=package.loaded["moonflow_home.store"];if Store then Store.flush()end
@@ -79,6 +81,8 @@ function Moonflow:onCloseDocument()
     local S=package.loaded["moonflow_home.session"];if S then S.close(self.ui)end
 end
 function Moonflow:onExit()
+    local Sigil=package.loaded["moonflow_home.sigil"]
+    if Sigil then Sigil.cancel()end
     closeRoleChat(self.ui)
     local S=package.loaded["moonflow_home.session"];if S then S.close(self.ui)end
     local W=package.loaded["moonflow_home.talk_window"];if W then W.close()end
