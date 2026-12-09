@@ -64,3 +64,10 @@ projects and their assets are not bundled in the plugin ZIP.
 TakWolf Fusion Pixel Font 12px proportional zh_hans, v2026.11.10, SIL OFL 1.1.
 Source: https://github.com/TakWolf/fusion-pixel-font
 See moonflow_home/fonts/fusion for the license and upstream notices.
+
+## SunCalc
+
+The lunar illumination calculation in `moonflow_home/vendor/moon_phase.lua`
+is adapted from Vladimir Agafonkin's SunCalc v1.9.0 under BSD-2-Clause.
+[Source](https://github.com/mourner/suncalc/tree/v1.9.0) ·
+[License](moonflow_home/vendor/SunCalc-LICENSE.txt)

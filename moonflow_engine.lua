@@ -3,7 +3,7 @@ local root=require("moonflow_home.paths").getPluginDir()
 local Engine={ID="ext.moonflow",VERSION=dofile(root.."_meta.lua").version,installed=false,coverage={}}
 local defaults={enabled=true,navbar_style="pill",navbar_labels=true,navbar_compact=false,
     sidebar_style="pill",sidebar_labels=true,sidebar_compact=false,status_text="",status_background="",status_radius=0,
-    loading_screen=true,selection_compact=true}
+    loading_screen=true,selection_compact=true,reading_rhythm=false}
 local styles={native=true,pill=true,line=true,tonal=true,top=true,dot=true,simpleui=true,floating=true}
 local config,Settings
 function Engine.reload()config=nil end
@@ -42,6 +42,7 @@ function Engine.install()
         require("moonflow_home.paths").userRoot()
         require("moonflow_nav").install(Engine,assign)
         require("moonflow_home.statusbar").install(Engine,assign)
+        require("moonflow_home.story_clock").registerBar()
         local ok,Ext=pcall(require,"utils.extension")
         if ok and Ext.POINTS and Ext.POINTS["reader.chapter_variant"] then
             require("moonflow_home.reading_style").attach(assign)
@@ -107,7 +108,18 @@ function Engine.set(key,value,desktop)
     Settings.getSource(Engine.ID)[key]=value
     Settings.saveSource(Engine.ID)
     Engine.reload()
-    if key=="loading_screen"or key=="selection_compact"then
+    if key=="reading_rhythm" then
+        local reader=package.loaded["apps/reader/readerui"]
+        local ui=reader and reader.instance
+        if ui then
+            if value then
+                require("moonflow_home.reading_rhythm").attach(ui, true)
+            elseif ui.moonflow_rhythm then
+                ui.moonflow_rhythm:detach(true)
+            end
+        end
+        if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
+    elseif key=="loading_screen"or key=="selection_compact"then
         if desktop and desktop.settings_overlay then desktop.settings_overlay:updateView()end
     elseif status_color or key=="status_radius" then
         if desktop and not desktop.closed then

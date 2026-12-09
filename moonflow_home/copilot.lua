@@ -135,6 +135,8 @@ function M.actions()
         {id="reading_style",title=_("正文样式"),icon="format_quote",scope="reader",run=function(ctx)
             require("moonflow_home.reading_style").open(ctx and ctx.ui)
         end},
+        {id="story_clock",title=_("阅读时区 · Beta"),icon="hourglass_top",scope="reader",
+            run=function(ctx) require("moonflow_home.story_clock").open(ctx and ctx.ui) end},
         {id="role_chat",title=_("与书中角色对话"),icon="chat",scope="reader",
             available=function()return require("moonflow_home.options").get("role_chat")end,
             run=function(ctx)

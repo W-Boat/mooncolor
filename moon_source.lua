@@ -58,6 +58,10 @@ local function entries(desktop)
                 end,
             }},
             {title=_("阅读扩展"),rows={
+                toggle("reading_rhythm",_("段落呼吸灯 · Beta"),_("用跟随主题色的页顶细线显示翻页节奏"),"monitor_heart"),
+                function(width)return row{width=width,title=_("阅读时区 · Beta"),kind="nav",icon="hourglass_top",
+                    subtitle=_("从阅读快捷面板生成，在月读页眉或页脚添加"),
+                    callback=function()require("moonflow_home.story_clock").settings(desktop)end}end,
                 toggle("selection_compact",_("精简选中菜单"),_("低频操作移到「更多」"),"more_horiz"),
                 function(width)return row{width=width,title=_("自定义选中菜单"),kind="nav",icon="sort",
                     callback=function()require("moonflow_home.selection_menu").settings(desktop)end}end,
@@ -150,7 +154,7 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
         home("critter","像素读书伴侣","pets","daily","moonflow_home.critter"),
         home("heatmap","阅读热力图 · SimpleUI","calendar_view_month","stats","moonflow_home.heatmap"),
         home("lyrics","正在播放 · InkLyrics","music_note","daily","moonflow_home.lyrics_widget"),
-    },features={setting={entries=entries},panel="moonflow_home.copilot",hooks={onReaderReady=function(plugin)
+    },features={setting={entries=entries},panel="moonflow_home.copilot",lockscreen="moonflow_home.lunar_lock",hooks={onReaderReady=function(plugin)
         if Engine.attachSidebar then Engine.attachSidebar()end
         if Engine.attachLookup then Engine.attachLookup()end
         Engine.attachReflow()

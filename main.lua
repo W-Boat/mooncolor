@@ -60,27 +60,65 @@ function Moonflow:onReaderReady()
     end
     require("moonflow_home.panel").attach(false)
     require("moonflow_home.session").open(self.ui)
+    local clock=require("moonflow_home.story_clock")
+    if clock.supports(self.ui) then
+        require("ui/uimanager"):nextTick(function()
+            if clock.supports(self.ui) then clock.attach(self.ui) end
+        end)
+    end
+    if Engine.config().reading_rhythm then
+        require("moonflow_home.reading_rhythm").attach(self.ui)
+    end
     if require("moonflow_home.options").get("bookends_managed")then
         require("moonflow_home.bookends").readerReady(self.ui)
     end
+end
+function Moonflow:onPageUpdate(page)
+    local rhythm=self.ui and self.ui.moonflow_rhythm
+    if rhythm then rhythm:turn(page)end
+    if self.ui and self.ui.moonflow_story_clock then require("moonflow_home.story_clock").update(self.ui) end
+end
+function Moonflow:onPosUpdate(_,page)
+    self:onPageUpdate(page)
+end
+function Moonflow:onDocumentRerendered()
+    if self.ui and self.ui.moonflow_story_clock then require("moonflow_home.story_clock").update(self.ui, true) end
 end
 local function closeRoleChat(ui)
     local chat=package.loaded["moonflow_home.role_chat"]
     if chat then chat.cancel(ui)end
 end
 function Moonflow:onSuspend()
+    local rhythm=self.ui and self.ui.moonflow_rhythm
+    if rhythm then rhythm:pause()end
+    local clock=package.loaded["moonflow_home.story_clock"];if clock then clock.cancel(self.ui)end
     local Sigil=package.loaded["moonflow_home.sigil"]
     if Sigil then Sigil.cancel()end
     closeRoleChat(self.ui)
     local S=package.loaded["moonflow_home.session"];if S then S.pause()end
     local Store=package.loaded["moonflow_home.store"];if Store then Store.flush()end
 end
-function Moonflow:onResume()local S=package.loaded["moonflow_home.session"];if S then S.resume()end end
+function Moonflow:onResume()
+    local rhythm=self.ui and self.ui.moonflow_rhythm
+    if rhythm then rhythm:resume()end
+    local S=package.loaded["moonflow_home.session"];if S then S.resume()end
+end
 function Moonflow:onCloseDocument()
+    local rhythm=self.ui and self.ui.moonflow_rhythm
+    if rhythm then rhythm:detach()end
+    local clock=package.loaded["moonflow_home.story_clock"]
+    if clock then
+        clock.cancel(self.ui)
+        if self.ui then clock.syncFooter(self.ui,true) end
+    end
+    if self.ui then self.ui.moonflow_story_clock=nil end
     closeRoleChat(self.ui)
     local S=package.loaded["moonflow_home.session"];if S then S.close(self.ui)end
 end
 function Moonflow:onExit()
+    local rhythm=self.ui and self.ui.moonflow_rhythm
+    if rhythm then rhythm:detach()end
+    local clock=package.loaded["moonflow_home.story_clock"];if clock then clock.cancel(self.ui)end
     local Sigil=package.loaded["moonflow_home.sigil"]
     if Sigil then Sigil.cancel()end
     closeRoleChat(self.ui)

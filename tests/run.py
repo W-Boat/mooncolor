@@ -118,6 +118,9 @@ lua.execute((ROOT/'tests/reading_extensions.lua').read_text(encoding='utf-8-sig'
 lua.execute((ROOT/'tests/selection_and_loading.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/lyrics.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT/'tests/reflow.lua').read_text(encoding='utf-8'))
+lua.execute((ROOT/'tests/reading_rhythm.lua').read_text(encoding='utf-8'))
+lua.execute((ROOT/'tests/lunar_lock.lua').read_text(encoding='utf-8'))
+lua.execute((ROOT/'tests/story_clock.lua').read_text(encoding='utf-8'))
 results=[dict(x.items())for x in lua.globals().results.values()]
 assert lua.eval('Engine.VERSION') == lua.eval('dofile(PLUGIN_ROOT.."/_meta.lua").version')
 report={'version':lua.eval('Engine.VERSION'),'passed':len(results),'moon_source':MOON.as_posix(),'koreader_layout_source':KOREADER.as_posix()if KOREADER.exists()else None,'cases':results,
