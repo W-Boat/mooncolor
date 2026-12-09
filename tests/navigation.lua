@@ -181,15 +181,17 @@ check("settings-and-main-only-expose-requested-features",function()
     assert(#Kit.scheduled==before)
 end)
 
-check("reader tools are added to Moon's panel once and respect later changes",function()
+check("reader panel replaces old Moonflow buttons in place and preserves user ordering",function()
     local mod="features.panel.reader"
     local old=package.loaded[mod]
     local Settings=require("utils.settings")
     local get,save=Settings.get,Settings.save
-    local marker=saved.reader_tools_registered
-    saved.reader_tools_registered=nil
-    local panel_config,flushes={},0
-    local actions={"toc","ext.moonflow.reading_style","ext.moonflow.story_clock","reflow","ext.moonflow.sigil"}
+    local marker=saved.reader_tools_grouped
+    saved.reader_tools_grouped=nil
+    local panel_config,flushes={quick_panel_reader_actions={
+        "toc","ext.moonflow.reading_style","reflow","ext.moonflow.story_clock","ext.moonflow.sigil","settings",
+    }},0
+    local actions={"toc","ext.moonflow.tools","reflow","settings"}
     package.loaded[mod]={options=function()
         local options={}
         for i,id in ipairs(actions)do
@@ -222,8 +224,47 @@ check("reader tools are added to Moon's panel once and respect later changes",fu
     assert(page==nativePage)
     package.loaded[panelSettings]=previous
     package.loaded[overlayName]=Overlay
-    saved.reader_tools_registered=marker
+    saved.reader_tools_grouped=marker
     Settings.get,Settings.save,package.loaded[mod]=get,save,old
+end)
+
+check("reader lights use Moon sliders, skip edit mode, and limit refresh to normal UI",function()
+    local touch="ui/widget/touchmenu"
+    local lights="features.panel.desktop"
+    local sliders="features.panel.widget.slider"
+    local old={package.loaded[touch],package.loaded[lights],package.loaded[sliders]}
+    local UI=require("ui/uimanager")
+    local dirty=UI.setDirty
+    local mode,rect,level
+    UI.setDirty=function(_,_,refresh)mode,rect=refresh()end
+    package.loaded[lights]={
+        sliders=function()return {{kind="brightness",min=0,max=100,floor=1,value=50},
+            {kind="warmth",min=0,max=10,floor=0,value=5}}end,
+        setLevel=function(kind,fraction)level=kind..fraction end,
+    }
+    package.loaded[sliders]={new=function(_,opts)return opts end}
+    local TouchMenu={init=function()end,updateItems=function(self)
+        UI:setDirty(self.show_parent,function()return "flashui",self.dimen end)
+    end}
+    package.loaded[touch]=TouchMenu
+    require("moonflow_home.panel").attachReaderMenu()
+    local function group()return {resetLayout=function(self)self.reset=true end}end
+    local content=group()
+    local body={name="book_quick_panel_body",width=600,dimen={h=100},content}
+    local panel={box_h=120,dimen={h=120},body}
+    local outer=group();outer[1]=panel
+    local menu=setmetatable({show_parent={},dimen={h=160},item_group=outer,item_table={_book_reader_panel=true}},
+        {__index=TouchMenu})
+    body.editing=true;menu:updateItems()
+    assert(#content==0 and mode=="ui")
+    body.editing=false;menu:updateItems()
+    assert(#content==3 and rect.h>160 and body.dimen.h==100+rect.h-160)
+    content[2].on_level(content[2].kind,.5)
+    assert(level=="brightness0.5" and content[3].kind=="warmth")
+    menu:updateItems();assert(#content==3)
+    menu.item_table={_book_quick_panel=true};menu:updateItems();assert(mode=="flashui")
+    UI.setDirty=dirty
+    package.loaded[touch],package.loaded[lights],package.loaded[sliders]=unpack(old,1,3)
 end)
 
 check("reader menu keeps a single Moon panel and leaves desktop menu intact",function()

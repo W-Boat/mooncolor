@@ -126,13 +126,15 @@ function M.open(ctx,owner)
     return require("ui.themes.widgets.sheet"):new{title=_("阅读副驾驶"),items=items}:show()
 end
 
-local reader_tools={
-    {id="reading_style",title="正文样式",icon="format_quote"},
-    {id="story_clock",title="阅读时区 · Beta",icon="hourglass_top"},
-    {id="reflow",title="转为 EPUB",icon="auto_fix_high"},
-    {id="sigil",title="连接 Sigil",icon="wifi_find"},
+local launcher="ext.moonflow.tools"
+local legacy={
+    ["ext.moonflow.copilot"]=true,
+    ["ext.moonflow.bookends"]=true,
+    ["ext.moonflow.reading_style"]=true,
+    ["ext.moonflow.story_clock"]=true,
+    ["ext.moonflow.sigil"]=true,
+    ["ext.moonflow.role_chat"]=true,
 }
-local prefix="ext.moonflow."
 
 function M.readerSettings(desktop)
     M.syncReaderActions()
@@ -147,50 +149,85 @@ end
 function M.syncReaderActions()
     local Settings=require("utils.settings")
     local saved=Settings.getSource("ext.moonflow")
-    if saved.reader_tools_registered then return end
+    if saved.reader_tools_grouped then return end
     local ok,Panel=pcall(require,"features.panel.reader")
     if not ok then return end
-    local registered,ordered={},{}
-    for _,item in ipairs(Panel.options())do
-        registered[item.id]=true
+    local registered,ordered=false,{}
+    for _index,item in ipairs(Panel.options())do
+        if item.id==launcher then registered=true end
         if item.position then ordered[item.position]=item.id end
     end
-    if not registered[prefix.."sigil"] or not registered[prefix.."story_clock"] or not registered[prefix.."reading_style"] then return end
+    if not registered then return end
     local configured=Settings.get("features.panel")
-    local ids,seen={},{}
     local current=configured.quick_panel_reader_actions
-    for _,id in ipairs(type(current)=="table" and current or ordered)do ids[#ids+1]=id;seen[id]=true end
-    for _,item in ipairs(reader_tools)do
-        local id=item.id=="reflow" and item.id or prefix..item.id
-        if registered[id] and not seen[id] then ids[#ids+1]=id end
+    local ids,added={},false
+    for _index,id in ipairs(type(current)=="table" and current or ordered)do
+        if id==launcher or legacy[id]then
+            if not added then ids[#ids+1]=launcher;added=true end
+        else
+            ids[#ids+1]=id
+        end
     end
+    if not added then ids[#ids+1]=launcher end
     configured.quick_panel_reader_actions=ids
     Settings.save("features.panel",configured)
-    saved.reader_tools_registered=true
+    saved.reader_tools_grouped=true
     Settings.saveSource("ext.moonflow")
 end
 
-function M.actions()
-    return {
-        {id="copilot",title=_("伴侣的阅读副驾驶"),icon="pets",scope="reader",run=function(ctx)M.open(ctx)end},
-        {id="bookends",title=_("Bookends 页眉页脚"),icon="view_agenda",scope="reader",run=function(ctx)
-            require("moonflow_home.bookends").open(ctx.ui)
-        end},
-        {id="reading_style",title=_("正文样式"),icon="format_quote",scope="reader",run=function(ctx)
-            require("moonflow_home.reading_style").open(ctx and ctx.ui)
-        end},
-        {id="story_clock",title=_("阅读时区 · Beta"),icon="hourglass_top",scope="reader",
-            run=function(ctx) require("moonflow_home.story_clock").open(ctx and ctx.ui) end},
-        {id="sigil",title=_("连接 Sigil"),icon="wifi_find",scope="reader",
-            run=function(ctx)
-                local ui=ctx and ctx.ui
-                if ui then require("moonflow_home.sigil").open{plugin=ui.book or ui.moon,moonflow_reader=ui}end
-            end},
-        {id="role_chat",title=_("与书中角色对话"),icon="chat",scope="reader",
-            available=function()return require("moonflow_home.options").get("role_chat")end,
-            run=function(ctx)
-                if require("moonflow_home.options").get("role_chat")then require("moonflow_home.role_chat").pick(ctx.ui)end
-            end},
-    }
+function M.openTools(ui)
+    if not (ui and ui.document)then return end
+    local options=require("moonflow_home.options")
+    local Sheet=require("ui.themes.widgets.sheet")
+    local items={}
+    local function add(text,icon,callback)
+        items[#items+1]={text=_(text),icon=icon,callback=callback}
+    end
+    local companion,widget,sheet
+    if options.get("critter_panel")then
+        items[1]={widget=function(width)
+            companion=require("moonflow_home.critter"):new{panel=true}
+            local plugin=ui.book or ui.moon
+            local session=package.loaded["reader.session"]
+            local current=session and session.current()
+            local identity=current and current.identity
+            local ctx={ui=ui,plugin=plugin,source=identity and {id=identity.source_id},
+                closePanel=function()if sheet then sheet:close()end end}
+            local room=math.floor(require("device").screen:getHeight()*.35)
+            local height=companion:heightRange(ctx,{width=width,height=room}).height
+            widget=companion:build(ctx,{width=width,height=height})
+            companion.active=true
+            return widget
+        end}
+    end
+    add("伴侣的阅读副驾驶","pets",function()M.open({ui=ui})end)
+    add("正文样式","format_quote",function()require("moonflow_home.reading_style").open(ui)end)
+    add("阅读时区 · Beta","hourglass_top",function()require("moonflow_home.story_clock").open(ui)end)
+    local ReaderPanel=require("features.panel.reader")
+    local registry=require("features.panel.actions.registry")
+    if registry.available(registry.get("reflow"),{ui=ui})then
+        add("转为 EPUB","auto_fix_high",function()ReaderPanel.executeAction("reflow",ui)end)
+    end
+    add("连接 Sigil","wifi_find",function()
+        require("moonflow_home.sigil").open{plugin=ui.book or ui.moon,moonflow_reader=ui}
+    end)
+    if options.get("role_chat")then
+        add("与书中角色对话","chat",function()require("moonflow_home.role_chat").pick(ui)end)
+    end
+    add("Bookends 页眉页脚","view_agenda",function()require("moonflow_home.bookends").open(ui)end)
+    sheet=Sheet:new{title="Moonflow",items=items,close_callback=function()
+        if companion then
+            companion:destroy()
+            if widget and widget.free then widget:free()end
+        end
+    end}
+    if companion then companion.panel_host=sheet end
+    return sheet:show()
 end
+
+function M.actions()
+    return {{id="tools",title="Moonflow",icon="dark_mode",scope="reader",
+        run=function(ctx)M.openTools(ctx and ctx.ui)end}}
+end
+
 return M

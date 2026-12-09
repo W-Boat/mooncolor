@@ -160,9 +160,7 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
         if Engine.attachSidebar then Engine.attachSidebar()end
         if Engine.attachLookup then Engine.attachLookup()end
         Engine.attachReflow()
-        local panel=require("moonflow_home.panel")
-        panel.attachReaderMenu()
-        panel.attach(false)
+        require("moonflow_home.panel").attachReaderMenu()
         local ui=plugin and plugin.ui
         require("ui/uimanager"):nextTick(function()
             if ui and ui.document then require("moonflow_home.copilot").syncReaderActions()end

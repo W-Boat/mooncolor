@@ -69,9 +69,7 @@ function Moonflow:onReaderReady()
     if type(file)=="string" and file:find("/moonflow-reading-style-custom",1,true) then
         require("moonflow_home.reading_style").checkDeletedEdition(self.ui)
     end
-    local panel=require("moonflow_home.panel")
-    panel.attachReaderMenu()
-    panel.attach(false)
+    require("moonflow_home.panel").attachReaderMenu()
     require("moonflow_home.session").open(self.ui)
     local clock=require("moonflow_home.story_clock")
     if clock.supports(self.ui) then

@@ -325,34 +325,39 @@ check("decoration-add-reorder-remove-and-panel-setting-callbacks",function()
     Row.choice=originalChoice
     Sheet.new=new;Row.widget=widget
 end)
-check("optional-real-quickpanel-row-insertion-disabling-and-no-stat-reads",function()
-    local Panel=require("moonflow_home.panel")
+check("Moonflow opens the companion only after entering its submenu",function()
+    local Copilot=require("moonflow_home.copilot")
+    local Sheet=require("ui.themes.widgets.sheet")
+    local new=Sheet.new
+    local modules={"features.panel.reader","features.panel.actions.registry"}
+    local old={package.loaded[modules[1]],package.loaded[modules[2]]}
+    local ui={document={}}
+    local run
+    package.loaded[modules[1]]={executeAction=function(id,view)run=id;assert(view==ui)end}
+    package.loaded[modules[2]]={get=function(id)return id end,available=function(id)return id=="reflow"end}
+    local dialog,owner
     O.set("critter_panel",true)
-    package.loaded["ui/time"]=package.loaded["ui/time"]or{now=function()return 0 end}
-    local Body=require("features.panel.widget.body")
-    Panel.attach(true);local once=Body.updateView;Panel.attach(true);assert(once==Body.updateView)
-    local before=db_calls.daily;local timers=#Kit.scheduled
-    local host={}
-    local body=Body:new{width=600,actions={},sliders={},show_parent=host}
-    assert(body:getSize().h>0 and body[1][#body[1]].dimen.h>0)
-    body:paintTo(Kit.canvas(),0,0)
-    assert(before==db_calls.daily and timers==#Kit.scheduled)
-    local slot=body._moonflow_slot
-    local owner=slot[1]._owner
-    local C=require("moonflow_home.companion")
-    local saved_shown,saved_exchange=C.shown,C.ai_exchange
-    for _,reply in ipairs{"第一轮回答","第二轮回答"}do
-        local popup=assert(Window.open{owner=owner,opener="问题",anchor=owner.bubble.anchor,
-            style="pixel",unit=2,faces={message=require("moonflow_home.fonts").face(false)},
-            options={{text="选项",on_pick=function()C.reply({text=reply},owner)end}}})
-        popup:pick(popup.lay.rows[1])
-        local dirty=Kit.dirty[#Kit.dirty]
-        assert(dirty.widget==host and dirty.region.w==owner.speech_area.w and dirty.region.h==owner.speech_area.h)
-        assert(owner.phrase.text==reply and body._moonflow_slot==slot)
+    local before=db_calls.daily
+    Sheet.new=function(_,spec)
+        dialog=spec
+        local slot=spec.items[1].widget(600)
+        owner=slot[1]._owner
+        assert(owner and owner.active)
+        return {show=function()end}
     end
-    C.shown,C.ai_exchange=saved_shown,saved_exchange
-    O.set("critter_panel",false);body:updateView();assert(body:getSize().h==0)
-    body:free()
+    local actions=Copilot.actions()
+    assert(#actions==1 and actions[1].id=="tools")
+    actions[1].run({ui=ui})
+    assert(dialog.title=="Moonflow" and db_calls.daily==before)
+    for _index,item in ipairs(dialog.items)do
+        if item.text=="转为 EPUB"then item.callback()end
+    end
+    assert(run=="reflow")
+    dialog.close_callback()
+    assert(not owner.active and not owner.slot)
+    Sheet.new=new
+    O.set("critter_panel",false)
+    package.loaded[modules[1]],package.loaded[modules[2]]=unpack(old)
 end)
 check("recommendation-closes-native-menu-before-open-on-next-tick",function()
     local UI=require("ui/uimanager")

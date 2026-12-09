@@ -157,7 +157,7 @@ check("all-companion-options-are-native-moon-settings-rows",function()
             if row.title=="启用 AI 话题"then aiRow=row end
         end
     end
-    for _,title in ipairs{"角色","气泡样式","你的称呼","左侧装饰","台词来源","整体对齐","发言字体","副文字体","发言加粗","每日阅读分钟数（0 关闭）","在快捷面板显示伴侣","启用 AI 话题","打开阅读副驾驶"}do assert(titles[title],title)end
+    for _,title in ipairs{"角色","气泡样式","你的称呼","左侧装饰","台词来源","整体对齐","发言字体","副文字体","发言加粗","每日阅读分钟数（0 关闭）","在 Moonflow 菜单显示伴侣","启用 AI 话题","打开阅读副驾驶"}do assert(titles[title],title)end
     local List=require("ui.themes.widgets.list");local new=List.new;local choices
     List.new=function(_,opts)choices=opts;return {show=function()end}end
     sourceRow.callback();assert(#choices.items==3)
@@ -276,7 +276,7 @@ check("copilot-reuses-current-identity-annotations-and-host-reader-actions",func
     Viewer.new=function(_,opts)view=opts;return {show=function()end}end
     Input.new=function(_,opts)input=opts;return {show=function()end}end
     local Copilot=require("moonflow_home.copilot")
-    Copilot.actions()[1].run{ui={document={},annotation={annotations={{text="摘录内容"}}}}}
+    Copilot.open{ui={document={},annotation={annotations={{text="摘录内容"}}}}}
     local actions={}
     for _,item in ipairs(items)do if item.text then actions[item.text]=item.callback end end
     actions["近期摘录"]();assert(view.text=="摘录内容")

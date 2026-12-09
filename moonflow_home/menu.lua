@@ -133,7 +133,7 @@ function M.sections(desktop,changed)
             boolean("跟随月读年度目标",function()return O.get("critter_moon_goal")end,function(v)O.set("critter_moon_goal",v)end),
         }},
         {title="伴侣 · 快捷面板",rows={
-            boolean("在快捷面板显示伴侣",function()return O.get("critter_panel")end,function(v)O.set("critter_panel",v);require("moonflow_home.panel").attach(v)end),
+            boolean("在 Moonflow 菜单显示伴侣",function()return O.get("critter_panel")end,function(v)O.set("critter_panel",v)end),
             localChoice("面板角色位置","critter_panel_side",{{"left","左侧"},{"right","右侧"}}),
             localChoice("面板整体对齐","critter_panel_align",{{"left","左对齐"},{"center","居中"},{"right","右对齐"}}),
             number("面板缩放","critter_panel_scale",50,200,"%"),

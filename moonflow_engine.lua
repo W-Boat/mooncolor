@@ -76,7 +76,7 @@ function Engine.install()
         if options.get("role_chat")then Engine.attachRoleChat()end
         if options.get("ime_clean_style")~="native"then Engine.attachIME()end
         if Engine.config().loading_screen then Engine.attachLoading()end
-        require("moonflow_home.panel").attach(require("moonflow_home.options").get("critter_panel"))
+        require("moonflow_home.panel").attachReaderMenu()
     end)
     if not ok then
         Engine.error="moonflow 未启用："..tostring(err)

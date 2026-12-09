@@ -97,6 +97,7 @@ local blocked={"moonflow_home.loading","moonflow_update","moonflow_install","moo
     "apps/reader/readerui","apps/reader/modules/readerrolling","online.hitokoto","http.request","workers.job"}
 for _,name in ipairs(blocked)do package.preload[name]=function()error("removed dependency: "..name)end end
 local UI=require("ui/uimanager")
+package.loaded["ui/time"]=package.loaded["ui/time"] or {now=function()return 0 end}
 Theme=require("ui.themes");Tabbar=require("ui.themes.widgets.tabbar")
 original={theme=Theme.current,bb=BB.Color8,box=require("ui.themes.widgets.box").paintTo,
     dirty=UI.setDirty,close=UI.close,widget=Tabbar.widget,height=Tabbar.height,
