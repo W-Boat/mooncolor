@@ -58,7 +58,7 @@ local function entries(desktop)
                 end,
             }},
             {title=_("阅读扩展"),rows={
-                function(width)return row{width=width,title=_("阅读快捷面板"),icon="dashboard",kind="nav",
+                function(width)return row{width=width,title=_("管理阅读快捷按钮"),icon="dashboard",kind="nav",
                     callback=function()require("moonflow_home.copilot").readerSettings(desktop)end}end,
                 toggle("reading_rhythm",_("段落呼吸灯 · Beta"),_("用跟随主题色的页顶细线显示翻页节奏"),"monitor_heart"),
                 function(width)return row{width=width,title=_("阅读时区 · Beta"),kind="nav",icon="hourglass_top",
@@ -160,7 +160,9 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
         if Engine.attachSidebar then Engine.attachSidebar()end
         if Engine.attachLookup then Engine.attachLookup()end
         Engine.attachReflow()
-        require("moonflow_home.panel").attach(false)
+        local panel=require("moonflow_home.panel")
+        panel.attachReaderMenu()
+        panel.attach(false)
         local ui=plugin and plugin.ui
         require("ui/uimanager"):nextTick(function()
             if ui and ui.document then require("moonflow_home.copilot").syncReaderActions()end

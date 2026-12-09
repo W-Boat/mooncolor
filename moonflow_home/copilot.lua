@@ -135,56 +135,13 @@ local reader_tools={
 local prefix="ext.moonflow."
 
 function M.readerSettings(desktop)
-    local Panel=require("features.panel.reader")
     M.syncReaderActions()
-    local Row=require("ui.themes.widgets.row")
-    local Theme=require("ui.themes")
-    local Group=require("ui/widget/horizontalgroup")
-    local Span=require("ui/widget/horizontalspan")
-    local Overlay=require("desktop.pages.setting.overlay")
-    local function refresh()
-        if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+    local Settings=require("features.panel.setting")
+    for _index,entry in ipairs(Settings.entries(desktop))do
+        if entry.id=="reader" and entry.page then
+            return require("desktop.pages.setting.overlay").push(desktop,entry.page)
+        end
     end
-    Overlay.push(desktop,{title=_("阅读快捷面板"),sections=function()
-        local active,hidden,positions={},{},{}
-        for _,item in ipairs(Panel.options())do positions[item.id]=item.position end
-        for _index,item in ipairs(reader_tools)do
-            local id=item.id=="reflow" and item.id or prefix..item.id
-            local entry={id=id,icon=item.icon,title=_(item.title),position=positions[id]}
-            local list=entry.position and active or hidden
-            list[#list+1]=entry
-        end
-        table.sort(active,function(a,b)return a.position<b.position end)
-        local function button(icon,enabled,callback)
-            local size=Theme.px(36)
-            return require("ui.themes.widgets.button"):new{icon=icon,enabled=enabled,
-                variant="ghost",width=size,height=size,callback=callback}
-        end
-        local function rows(list,shown)
-            local out={}
-            for index,entry in ipairs(list)do
-                out[#out+1]=function(width)
-                    local gap=Theme.px(4)
-                    return Row.widget{width=width,title=entry.title,icon=entry.icon,chevron=false,
-                        status=Group:new{align="center",
-                            button(shown and "visibility_off" or "visibility",true,function()
-                                Panel.setEnabled(entry.id,not shown);refresh()
-                            end),
-                            Span:new{width=gap},
-                            button("arrow_upward",shown and index>1,function()
-                                Panel.swap(entry.id,list[index-1].id);refresh()
-                            end),
-                            Span:new{width=gap},
-                            button("arrow_downward",shown and index<#list,function()
-                                Panel.swap(entry.id,list[index+1].id);refresh()
-                            end),
-                        }}
-                end
-            end
-            return out
-        end
-        return {{title=_("已启用"),rows=rows(active,true)},{title=_("未启用"),rows=rows(hidden,false)}}
-    end})
 end
 
 function M.syncReaderActions()

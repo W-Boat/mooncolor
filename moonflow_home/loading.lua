@@ -31,12 +31,11 @@ end
 
 local function metadata(file,title)
     local book,cover
-    local Paths=package.loaded["utils.paths"]
+    local Paths=require("utils.paths")
     local lfs=require("libs/libkoreader-lfs")
     local function localCover(path)
         if type(path)~="string" or path:find("://",1,true)then return end
-        local size=lfs.attributes(path,"size")
-        if size and size>0 and size<=256*1024 then return path end
+        if lfs.attributes(path,"mode")=="file" then return path end
     end
     if type(title)=="table" then
         book=title
@@ -50,6 +49,9 @@ local function metadata(file,title)
         local path=book.cover_url or book.cover
         local Download=package.loaded["ui.themes.widgets.image.download"]
         cover=localCover(path)or (path and Download and Download.cached and localCover(Download.cached(path)))
+    end
+    if not cover and not book.source_id and Paths.coverPath then
+        cover=localCover(Paths.coverPath(file,"local"))
     end
     return clean(title)or clean(book.title)or fileTitle(file),clean(book.authors or book.author),cover
 end
@@ -85,39 +87,55 @@ local function make(file,title)
     page._moonflow_opening=true
     local screen=page.dimen
     local colors=page.theme.color
-    local gap=math.max(2,math.min(Theme.px(12),math.floor(screen.h/32)))
-    local width=math.max(1,math.min(Theme.px(450),math.floor(screen.w*.78)))
+    local theme=page.theme
+    local gap=math.max(2,math.min(Theme.px(theme.space.sm),math.floor(screen.h/32)))
+    local padding=math.min(Theme.px(theme.space.lg),math.floor(screen.w/12))
+    local max_width=Modal.dialogWidth and Modal.dialogWidth() or screen.w
+    local width=math.max(1,math.min(max_width,math.floor(screen.w*.86))-2*padding)
     local content=Group:new{align="center"}
+    local shown,cover_widget=false,nil
     local function add(widget,space)
         if #content>0 then content[#content+1]=Span:new{width=space or gap}end
         content[#content+1]=widget
     end
     local ok,name,author,file_cover=pcall(metadata,file,title)
     if not ok then name,author,file_cover=clean(title)or fileTitle(file),nil,nil end
-    if file_cover and screen.h>=Theme.px(340)then
-        local cover_h=math.min(Theme.px(200),math.floor(screen.h*.29))
-        local cover_w=math.min(width,math.floor(cover_h*.72))
-        local Image=package.loaded["ui.themes.widgets.image"]
-        if Image and Image.widget then
-            add(Image.widget{src=file_cover,width=cover_w,height=cover_h,stretch=true})
-        end
+    if file_cover then
+        local cover_h=math.max(1,math.min(Theme.px(180),math.floor(screen.h*.24)))
+        local cover_w=math.max(1,math.min(width,math.floor(cover_h*.72)))
+        local Device=require("device")
+        local Image=require("ui.themes.widgets.image")
+        cover_widget=Image.widget{src=file_cover,width=cover_w,height=cover_h,stretch=true,
+            fallback=name,
+            style=theme.raised or theme.image,on_ready=function()
+                -- Moon decodes covers on the next tick. Opening the book can
+                -- immediately block the next normal repaint.
+                local rect=cover_widget and cover_widget.dimen
+                if not (shown and page.panel_x and rect and Device.screen.bb)then return end
+                if pcall(cover_widget.paintTo,cover_widget,Device.screen.bb,rect.x,rect.y)then
+                    Device.screen:refreshFast(rect.x,rect.y,rect.w,rect.h)
+                end
+            end}
+        add(cover_widget)
     end
     add(Text.box("title",name,width,{align="center",max_lines=2,color=colors.ink}))
     if author then add(Text.line("caption",author,{width=width,color=colors.muted}),math.floor(gap/2))end
-    local quote=dailyQuote()
-    local line=quote and clean(quote.text)
-    if line then
-        add(Text.box("body",line,width,{align="center",max_lines=3,color=colors.muted}),gap*2)
-        local source=clean(quote.source)
-        if source then add(Text.line("caption",source,{width=width,color=colors.muted}),math.floor(gap/2))end
+    if not cover_widget then
+        local quote=dailyQuote()
+        local line=quote and clean(quote.text)
+        if line then
+            add(Text.box("body",line,width,{align="center",max_lines=3,color=colors.muted}),gap*2)
+            local source=clean(quote.source)
+            if source then add(Text.line("caption",source,{width=width,color=colors.muted}),math.floor(gap/2))end
+        end
     end
+    add(Text.line("caption",_("正在打开书籍"),{width=width,color=colors.muted}),gap*2)
     local bar=Progress:new{width=width}
-    add(bar,gap*2)
-    add(Text.line("caption",_("正在打开书籍"),{width=width,color=colors.muted}))
+    add(bar)
+    local surface=Box:new{style=theme.dialog,keep_bg=true,padding=padding,width=width+2*padding,content}
     local panel=Box:new{style={bg=colors.page},keep_bg=true,width=screen.w,height=screen.h,
-        Center:new{dimen=Geom:new{w=screen.w,h=screen.h},content}}
+        Center:new{dimen=Geom:new{w=screen.w,h=screen.h},surface}}
     local percent=0
-    local shown=false
     -- Native Moon's engine updates only dialog[1]. Give it the real progress
     -- widget there, while the modal continues to own the full first frame.
     local strip={}

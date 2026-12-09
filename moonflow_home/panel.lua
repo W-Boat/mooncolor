@@ -1,5 +1,33 @@
 -- Scoped optional compatibility adapter: only Moon's quick-panel body.
 local M={}
+
+function M.attachReaderMenu()
+    local TouchMenu=package.loaded["ui/widget/touchmenu"]
+    if not TouchMenu or M.touch_menu==TouchMenu then return end
+    local init=TouchMenu.init
+    if type(init)~="function"then return end
+    function TouchMenu:init(...)
+        local tabs=self.tab_item_table
+        local reader,desktop
+        for index,tab in ipairs(tabs or {})do
+            if tab._book_reader_panel then reader=index end
+            if tab._book_quick_panel then desktop=index end
+        end
+        if reader and desktop then
+            local visible={}
+            for index,tab in ipairs(tabs)do
+                if index~=desktop then visible[#visible+1]=tab end
+            end
+            self.tab_item_table=visible
+            local selected=self.last_index or reader
+            if selected==desktop then selected=reader end
+            self.last_index=selected>desktop and selected-1 or selected
+        end
+        return init(self,...)
+    end
+    M.touch_menu=TouchMenu
+end
+
 function M.attach(load)
     local O=require("moonflow_home.options")
     local Body=package.loaded["features.panel.widget.body"]

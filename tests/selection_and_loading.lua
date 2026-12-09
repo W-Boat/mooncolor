@@ -134,6 +134,26 @@ check("native and legacy book openings share one full frame and strip-only progr
     local Time=package.loaded["ui/time"]
     local savedOpen=saved.loading_screen
     local original=package.preload["moonflow_home.loading"]
+    local Paths=require("utils.paths")
+    local oldCoverPath=Paths.coverPath
+    local cover_path=TEST_SETTINGS.."/opening-cover.png"
+    local cover_file=assert(io.open(cover_path,"wb"))
+    cover_file:write(string.rep("c",280*1024));cover_file:close()
+    local has_cover,ready,cover_rect
+    Paths.coverPath=function(file,source)
+        assert(file=="book.epub" and source=="local")
+        return has_cover and cover_path or cover_path..".missing"
+    end
+    local Image=require("ui.themes.widgets.image")
+    local oldImage=Image.widget
+    Image.widget=function(opts)
+        assert(opts.src==cover_path and opts.style==(Theme.current().raised or Theme.current().image))
+        ready=opts.on_ready
+        return require("ui.themes.widgets.box"):new{width=opts.width,height=opts.height,style={},{
+            getSize=function()return {w=opts.width,h=opts.height}end,
+            paintTo=function(_,_,x,y)cover_rect={x=x,y=y,w=opts.width,h=opts.height}end,
+        }}
+    end
     package.preload["moonflow_home.loading"]=nil
     local Loading=require("moonflow_home.loading")
     package.preload["moonflow_home.loading"]=original
@@ -167,8 +187,14 @@ check("native and legacy book openings share one full frame and strip-only progr
         local R,Rolling={},{}
         quote_calls,updates,fallback,native_progress=0,{},0,0
         local now=0
+        local cover_refreshes=0
+        has_cover=not legacy
         package.loaded["ui/time"]={now=function()return now end,ms=function(n)return n end,s=function(n)return n*1000 end}
-        screen.refreshFast=function(_,x,y,w,h)updates[#updates+1]={x=x,y=y,w=w,h=h}end
+        screen.refreshFast=function(_,x,y,w,h)
+            if cover_rect and cover_rect.x==x and cover_rect.y==y and cover_rect.w==w and cover_rect.h==h then
+                cover_refreshes=cover_refreshes+1
+            else updates[#updates+1]={x=x,y=y,w=w,h=h} end
+        end
         screen.bb=Kit.canvas()
         package.loaded[Reader],package.loaded[RD]=R,Rolling
         function Rolling:showEngineProgress()native_progress=native_progress+1 end
@@ -208,10 +234,16 @@ check("native and legacy book openings share one full frame and strip-only progr
             H.patchOpen()
             local function open(seamless)
                 R:showReader(seamless)
+                if enabled and not seamless then
+                    assert(ready and cover_rect)
+                    ready()
+                end
                 pending()
             end
             open()
-            assert(shown==nil and #updates==2)
+            assert(shown==nil and #updates==2 and cover_refreshes==1)
+            ready()
+            assert(cover_refreshes==1,"closed load screen must not repaint the cover")
             for _,r in ipairs(updates)do assert(r.w*r.h<first:getWidth()*first:getHeight()/100)end
             enabled=false;open();enabled=true
             open(true)
@@ -239,11 +271,14 @@ check("native and legacy book openings share one full frame and strip-only progr
         assert(fallback==2 and #updates==2)
         if legacy then rolling:showEngineProgress(.4);assert(native_progress==1)end
     end
-    if exercise(false)then assert(quote_calls==1)end
+    if exercise(false)then assert(quote_calls==0)end
     exercise(true)
+    assert(quote_calls==1)
     UI.show,UI.close,UI.broadcastEvent=oldShow,oldClose,oldBroadcast
     screen.bb,screen.refreshFast=oldbb,oldRefresh
     package.loaded[Reader],package.loaded[RD],package.loaded[Host],package.loaded[Hit]=unpack(stored,1,4)
     package.loaded[modal],package.loaded["ui/time"]=oldInfo,Time
+    Paths.coverPath,Image.widget=oldCoverPath,oldImage
+    os.remove(cover_path)
     saved.loading_screen=savedOpen
 end)

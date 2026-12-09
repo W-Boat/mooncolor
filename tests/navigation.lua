@@ -196,8 +196,7 @@ check("reader tools are added to Moon's panel once and respect later changes",fu
             options[i]={id=id,position=i<=2 and i or nil}
         end
         return options
-    end,swap=function(a,b)assert(a=="ext.moonflow.reading_style" and b=="reflow")end,
-        setEnabled=function(id,on)assert(id=="ext.moonflow.story_clock" and on)end}
+    end}
     Settings.get=function(section)
         if section=="features.panel" then return panel_config end
         return get(section)
@@ -211,15 +210,41 @@ check("reader tools are added to Moon's panel once and respect later changes",fu
     assert(flushes==1 and #panel_config.quick_panel_reader_actions==1)
     local overlayName="desktop.pages.setting.overlay"
     local Overlay=package.loaded[overlayName]
+    local panelSettings="features.panel.setting"
+    local previous=package.loaded[panelSettings]
+    local nativePage={title="阅读快捷面板"}
+    package.loaded[panelSettings]={entries=function()
+        return {{id="desktop",page={}},{id="reader",page=nativePage}}
+    end}
     local page
     package.loaded[overlayName]={push=function(_,spec)page=spec end}
     Copilot.readerSettings({})
-    local sections=page.sections()
-    assert(#sections[1].rows==1 and #sections[2].rows==3)
-    for _index,section in ipairs(sections)do
-        for _row,row in ipairs(section.rows)do row(600):paintTo(Kit.canvas(),0,0) end
-    end
+    assert(page==nativePage)
+    package.loaded[panelSettings]=previous
     package.loaded[overlayName]=Overlay
     saved.reader_tools_registered=marker
     Settings.get,Settings.save,package.loaded[mod]=get,save,old
+end)
+
+check("reader menu keeps a single Moon panel and leaves desktop menu intact",function()
+    local name="ui/widget/touchmenu"
+    local old=package.loaded[name]
+    local TouchMenu={init=function(self)return self.last_index end}
+    package.loaded[name]=TouchMenu
+    local Panel=require("moonflow_home.panel")
+    Panel.attachReaderMenu()
+    Panel.attachReaderMenu()
+    local reader={_book_reader_panel=true}
+    local desktop={_book_quick_panel=true}
+    local stock={id="settings"}
+    local tabs={reader,desktop,stock}
+    local menu={tab_item_table=tabs,last_index=2}
+    assert(TouchMenu.init(menu)==1)
+    assert(#menu.tab_item_table==2 and menu.tab_item_table[1]==reader and menu.tab_item_table[2]==stock)
+    assert(#tabs==3,"native registry indices remain stable")
+    menu={tab_item_table=tabs,last_index=3}
+    assert(TouchMenu.init(menu)==2)
+    local home={tab_item_table={desktop,stock},last_index=2}
+    assert(TouchMenu.init(home)==2 and #home.tab_item_table==2 and home.tab_item_table[1]==desktop)
+    package.loaded[name]=old
 end)
