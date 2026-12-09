@@ -170,7 +170,8 @@ check("settings-and-main-only-expose-requested-features",function()
     assert(Engine.config().navbar_style=="floating")
     sheet.new=new;row.widget=rowWidget
     local Main=dofile(PLUGIN_ROOT.."/main.lua")
-    for _,method in ipairs{"onNetworkConnected","onMoonflowTools"}do
+    assert(type(Main.onNetworkConnected)=="function")
+    for _,method in ipairs{"onMoonflowTools"}do
         assert(not Main[method],method)
     end
     local items={};Main:addToMainMenu(items);assert(items.moonflow and not items.moonflow_tools)
@@ -178,4 +179,30 @@ check("settings-and-main-only-expose-requested-features",function()
     Main:init()
     for i=1,100 do Engine.config()end
     assert(#Kit.scheduled==before)
+end)
+
+check("reader tools are added to Moon's panel once and respect later changes",function()
+    local mod="features.panel.reader"
+    local old=package.loaded[mod]
+    local Settings=require("utils.settings")
+    local get,save=Settings.get,Settings.save
+    local marker=saved.reader_tools_registered
+    saved.reader_tools_registered=nil
+    local panel_config,flushes={},0
+    local actions={"toc","ext.moonflow.reading_style","ext.moonflow.story_clock","reflow","ext.moonflow.sigil"}
+    package.loaded[mod]={options=function()
+        local options={}
+        for i,id in ipairs(actions)do options[i]={id=id,position=i==1 and 1 or nil}end
+        return options
+    end}
+    Settings.get=function(section)assert(section=="features.panel");return panel_config end
+    Settings.save=function(section,config)assert(section=="features.panel" and config==panel_config);flushes=flushes+1 end
+    local Copilot=require("moonflow_home.copilot")
+    Copilot.syncReaderActions()
+    assert(table.concat(panel_config.quick_panel_reader_actions,",")==table.concat(actions,","))
+    panel_config.quick_panel_reader_actions={"toc"}
+    Copilot.syncReaderActions()
+    assert(flushes==1 and #panel_config.quick_panel_reader_actions==1)
+    saved.reader_tools_registered=marker
+    Settings.get,Settings.save,package.loaded[mod]=get,save,old
 end)

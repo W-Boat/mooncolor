@@ -126,6 +126,93 @@ function M.open(ctx,owner)
     return require("ui.themes.widgets.sheet"):new{title=_("阅读副驾驶"),items=items}:show()
 end
 
+local reader_tools={
+    {id="reading_style",title="正文样式",icon="format_quote"},
+    {id="story_clock",title="阅读时区 · Beta",icon="hourglass_top"},
+    {id="reflow",title="转为 EPUB",icon="auto_fix_high"},
+    {id="sigil",title="连接 Sigil",icon="wifi_find"},
+}
+local prefix="ext.moonflow."
+
+function M.readerSettings(desktop)
+    local Panel=require("features.panel.reader")
+    M.syncReaderActions()
+    local Row=require("ui.themes.widgets.row")
+    local Theme=require("ui.themes")
+    local Group=require("ui/widget/horizontalgroup")
+    local Span=require("ui/widget/horizontalspan")
+    local Overlay=require("desktop.pages.setting.overlay")
+    local function refresh()
+        if desktop.settings_overlay then desktop.settings_overlay:updateView()end
+    end
+    Overlay.push(desktop,{title=_("阅读快捷面板"),sections=function()
+        local active,hidden,positions={},{},{}
+        for _,item in ipairs(Panel.options())do positions[item.id]=item.position end
+        for _,item in ipairs(reader_tools)do
+            local id=item.id=="reflow" and item.id or prefix..item.id
+            local entry={id=id,icon=item.icon,title=_(item.title),position=positions[id]}
+            local list=entry.position and active or hidden
+            list[#list+1]=entry
+        end
+        table.sort(active,function(a,b)return a.position<b.position end)
+        local function button(icon,enabled,callback)
+            local size=Theme.px(36)
+            return require("ui.themes.widgets.button"):new{icon=icon,enabled=enabled,
+                variant="ghost",width=size,height=size,callback=callback}
+        end
+        local function rows(list,shown)
+            local out={}
+            for index,entry in ipairs(list)do
+                out[#out+1]=function(width)
+                    local gap=Theme.px(4)
+                    return Row.widget{width=width,title=entry.title,icon=entry.icon,chevron=false,
+                        status=Group:new{align="center",
+                            button(shown and "visibility_off" or "visibility",true,function()
+                                Panel.setEnabled(entry.id,not shown);refresh()
+                            end),
+                            Span:new{width=gap},
+                            button("arrow_upward",shown and index>1,function()
+                                Panel.swap(entry.id,list[index-1].id);refresh()
+                            end),
+                            Span:new{width=gap},
+                            button("arrow_downward",shown and index<#list,function()
+                                Panel.swap(entry.id,list[index+1].id);refresh()
+                            end),
+                        }}
+                end
+            end
+            return out
+        end
+        return {{title=_("已启用"),rows=rows(active,true)},{title=_("未启用"),rows=rows(hidden,false)}}
+    end})
+end
+
+function M.syncReaderActions()
+    local Settings=require("utils.settings")
+    local saved=Settings.getSource("ext.moonflow")
+    if saved.reader_tools_registered then return end
+    local ok,Panel=pcall(require,"features.panel.reader")
+    if not ok then return end
+    local registered,ordered={},{}
+    for _,item in ipairs(Panel.options())do
+        registered[item.id]=true
+        if item.position then ordered[item.position]=item.id end
+    end
+    if not registered[prefix.."sigil"] or not registered[prefix.."story_clock"] or not registered[prefix.."reading_style"] then return end
+    local configured=Settings.get("features.panel")
+    local ids,seen={},{}
+    local current=configured.quick_panel_reader_actions
+    for _,id in ipairs(type(current)=="table" and current or ordered)do ids[#ids+1]=id;seen[id]=true end
+    for _,item in ipairs(reader_tools)do
+        local id=item.id=="reflow" and item.id or prefix..item.id
+        if registered[id] and not seen[id] then ids[#ids+1]=id end
+    end
+    configured.quick_panel_reader_actions=ids
+    Settings.save("features.panel",configured)
+    saved.reader_tools_registered=true
+    Settings.saveSource("ext.moonflow")
+end
+
 function M.actions()
     return {
         {id="copilot",title=_("伴侣的阅读副驾驶"),icon="pets",scope="reader",run=function(ctx)M.open(ctx)end},
@@ -137,6 +224,11 @@ function M.actions()
         end},
         {id="story_clock",title=_("阅读时区 · Beta"),icon="hourglass_top",scope="reader",
             run=function(ctx) require("moonflow_home.story_clock").open(ctx and ctx.ui) end},
+        {id="sigil",title=_("连接 Sigil"),icon="wifi_find",scope="reader",
+            run=function(ctx)
+                local ui=ctx and ctx.ui
+                if ui then require("moonflow_home.sigil").open{plugin=ui.book or ui.moon,moonflow_reader=ui}end
+            end},
         {id="role_chat",title=_("与书中角色对话"),icon="chat",scope="reader",
             available=function()return require("moonflow_home.options").get("role_chat")end,
             run=function(ctx)

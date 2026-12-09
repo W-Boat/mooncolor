@@ -419,12 +419,16 @@ check("Moon IME themes style actual letter keys without touching native keyboard
     local originalFace, themedFace = {orig_size=18}, {orig_size=18}
     function Strip:new(opts) return setmetatable(opts, {__index=self}) end
     function Strip:paintTo() end
+    local function paintFrame(self)
+        assert(not self.background,"native slow background path called")
+        self.paints=(self.paints or 0)+1
+    end
     function Keyboard:initLayer(moon)
         local letter={text="a",face=originalFace,free=function(self)self.remeasured=true end}
         local icon={text="",face=originalFace,free=function()error("reshaped symbol font")end}
         self.letter,self.iconLabel=letter,icon
-        self.key={keyboard=self,key="a",width=25,height=36,flash_keyboard=true,{background=255,{letter}}}
-        self.shift={keyboard=self,key="shift",width=28,height=36,flash_keyboard=true,{background=Color(204),{icon}}}
+        self.key={keyboard=self,key="a",width=25,height=36,flash_keyboard=true,{background=255,paintTo=paintFrame,{letter}}}
+        self.shift={keyboard=self,key="shift",width=28,height=36,flash_keyboard=true,{background=Color(204),paintTo=paintFrame,{icon}}}
         self.strip=moon and Strip:new{face=originalFace,dimen={w=250,h=30},gap=1,cells={}} or {}
         local panel={background=255,{{self.strip}}}
         self[1]={panel}
@@ -453,6 +457,17 @@ check("Moon IME themes style actual letter keys without touching native keyboard
     assert(kb.key[1].radius==0 and kb.shift[1].radius==0)
     O.set("ime_key_radius",16);kb:initLayer(true)
     assert(kb.key[1].radius==12 and kb.shift[1].radius<=14)
+    local frame=kb.key[1]
+    local background=frame.background
+    local fills=0
+    frame:paintTo({
+        paintRectRGB32=function(_,x,y,w,h,color)
+            assert(x>=0 and y>=0 and x+w<=25 and y+h<=36 and w>0 and h>0 and color==background)
+            fills=fills+1
+        end,
+        paintRoundedRectRGB32=function()error("per-pixel background called")end,
+    },0,0)
+    assert(frame.paints==1 and frame.background==background and fills<2*frame.radius+1)
     O.set("ime_key_radius",0)
     assert(not kb.key.flash_keyboard and not kb.shift.flash_keyboard and kb.strip.face==originalFace)
     local bb=Kit.canvas()

@@ -86,13 +86,13 @@ check("selection settings reuse Moon button ordering and visibility",function()
     local Overlay=require("desktop.pages.setting.overlay")
     local Host=require("reader.highlight_menu")
     local Row=require("ui.themes.widgets.row")
-    local Sheet=require("ui.themes.widgets.sheet")
-    local push,widget,choice,new=Overlay.push,Row.widget,Row.choice,Sheet.new
-    local page,sheet,refreshes=nil,nil,0
+    local Button=require("ui.themes.widgets.button")
+    local push,widget,choice,new=Overlay.push,Row.widget,Row.choice,Button.new
+    local page,refreshes=nil,0
     Overlay.push=function(_,spec)page=spec end
     Row.widget=function(opts)return opts end
     Row.choice=function(opts)return opts end
-    Sheet.new=function(_,opts)return {show=function()sheet=opts end}end
+    Button.new=function(_,opts)opts.getSize=function()return {w=36,h=36}end;return opts end
     local desktop={settings_overlay={updateView=function()refreshes=refreshes+1 end}}
     local function find(rows,title)
         for _,row in ipairs(rows)do
@@ -109,16 +109,14 @@ check("selection settings reuse Moon button ordering and visibility",function()
     assert(saved.selection_button_places.moonflow_lookup=="more")
     find(placement[1].rows,"按钮顺序与显示").callback()
     local management=page.sections()[1]
-    find(management.rows,"月读").callback()
     local order=Host.order()
     assert(order[#order]=="moonflow_lookup")
-    sheet.items[2].callback()
+    find(management.rows,"月读").status[3].callback()
     order=Host.order()
     assert(order[#order-1]=="moonflow_lookup")
-    find(management.rows,"月读").callback()
-    sheet.items[1].callback()
+    find(page.sections()[1].rows,"月读").status[1].callback()
     assert(not Host.isEnabled("moonflow_lookup") and refreshes==3)
-    Overlay.push,Row.widget,Row.choice,Sheet.new=push,widget,choice,new
+    Overlay.push,Row.widget,Row.choice,Button.new=push,widget,choice,new
     Kit.sections.reader,saved.selection_button_places=reader_config,old_places
 end)
 

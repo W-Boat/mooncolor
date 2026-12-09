@@ -31,7 +31,6 @@ end
 
 local function metadata(file,title)
     local book,cover
-    local Store=package.loaded["book.store"]
     local Paths=package.loaded["utils.paths"]
     local lfs=require("libs/libkoreader-lfs")
     local function localCover(path)
@@ -39,14 +38,12 @@ local function metadata(file,title)
         local size=lfs.attributes(path,"size")
         if size and size>0 and size<=256*1024 then return path end
     end
-    if Store and Store.identityFor then
-        local ok,id=pcall(Store.identityFor,file)
-        if ok and id then
-            book=id.book
-            if id.stable_id and id.source_id and Paths and Paths.coverPath then
-                cover=localCover(Paths.coverPath(id.stable_id,id.source_id))
-            end
+    if type(title)=="table" then
+        book=title
+        if book.stable_id and book.source_id and Paths and Paths.coverPath then
+            cover=localCover(Paths.coverPath(book.stable_id,book.source_id))
         end
+        title=book.title
     end
     book=book or {}
     if not cover then
@@ -62,14 +59,15 @@ local function dailyQuote()
     local day=os.date("%Y-%j")
     if day~=quote_day then
         local ok,quote=pcall(function()
-            local Hitokoto=require("online.hitokoto")
+            local Hitokoto=package.loaded["online.hitokoto"]
+            if not Hitokoto then return end
             if Hitokoto.stable then return Hitokoto.stable()end
             return (Hitokoto.current and Hitokoto:current())or Hitokoto.fallback()
         end)
-        if ok and type(quote)=="table"then quotation=quote else quotation=nil end
-        quote_day=day
+        if ok and type(quote)=="table"then quotation=quote;quote_day=day end
     end
-    return quotation
+    if quote_day==day then return quotation end
+    return {text=_("读书破万卷，下笔如有神。"),source=_("杜甫")}
 end
 
 local function make(file,title)
@@ -83,7 +81,7 @@ local function make(file,title)
     local Span=require("ui/widget/verticalspan")
     local Modal=require("ui.themes.widgets.modal")
     local Progress=require("ui.themes.widgets.progress")
-    local page=Modal:new{covers_fullscreen=true,close_on_tap=false,dismissable=false,swipe_dismiss=false}
+    local page=Modal:new{covers_fullscreen=true,close_on_tap=false,dismissable=false,swipe_dismiss="off"}
     page._moonflow_opening=true
     local screen=page.dimen
     local colors=page.theme.color
@@ -99,14 +97,10 @@ local function make(file,title)
     if file_cover and screen.h>=Theme.px(340)then
         local cover_h=math.min(Theme.px(200),math.floor(screen.h*.29))
         local cover_w=math.min(width,math.floor(cover_h*.72))
-        local cover
-        local ok=pcall(function()
-            cover=require("ui/widget/imagewidget"):new{file=file_cover,width=cover_w,height=cover_h,
-                scale_factor=0,original_in_nightmode=true}
-            cover:getSize()
-        end)
-        if ok and cover then add(cover)
-        elseif cover and cover.free then cover:free()end
+        local Image=package.loaded["ui.themes.widgets.image"]
+        if Image and Image.widget then
+            add(Image.widget{src=file_cover,width=cover_w,height=cover_h,stretch=true})
+        end
     end
     add(Text.box("title",name,width,{align="center",max_lines=2,color=colors.ink}))
     if author then add(Text.line("caption",author,{width=width,color=colors.muted}),math.floor(gap/2))end
@@ -205,9 +199,12 @@ function M.install(enabled)
             local open=Reader.showReaderCoroutine
             if open==wrapped then return end
             wrapped=function(self,file,provider,seamless)
+                local book=M.opening_book
+                M.opening_book=nil
                 if seamless or not enabled()then return open(self,file,provider,seamless)end
                 local Dialog=require("ui.themes.widgets.progress_dialog")
                 local show,title=Dialog.show,host.opening_name
+                if book and title==book.title then title=book end
                 function Dialog:show(...)
                     -- Moon assigns this slot before showing the dialog.
                     if Reader._book_open_dialog==self then
@@ -215,7 +212,7 @@ function M.install(enabled)
                         local ok,page=pcall(make,file,title)
                         if ok then
                             Reader._book_open_dialog=page
-                            self:free()
+                            if self.free then self:free()end
                             return page:show()
                         end
                         require("logger").warn("moonflow opening view",page)
@@ -224,7 +221,11 @@ function M.install(enabled)
                 end
                 local result={pcall(open,self,file,provider,seamless)}
                 Dialog.show=show
-                if not result[1]then error(result[2],0)end
+                if not result[1]then
+                    local page=Reader._book_open_dialog
+                    if page and page._moonflow_opening then Reader._book_open_dialog=nil;page:close()end
+                    error(result[2],0)
+                end
                 return unpack(result,2)
             end
             Reader.showReaderCoroutine=wrapped
@@ -246,11 +247,25 @@ function M.install(enabled)
         -- A book may already have installed Moon's coroutine. Otherwise wait
         -- until Moon chooses to install it, without loading the reader on Home.
         local Reader=package.loaded["apps/reader/readerui"]
-        if Reader and Reader._book_open_patched then attach(Reader)end
-        return true
+        if Reader and Reader._book_open_patched then attach(Reader);return true end
+        -- Install on native KOReader too. Moon overwrites this coroutine on
+        -- its first library open, then the hook above attaches to that version.
     end
 
-    local Reader=require("apps/reader/readerui")
+    local Reader=package.loaded["apps/reader/readerui"]
+    if not Reader then
+        if not (ok and type(host.patchOpen)=="function") then
+            M.beforeLibraryOpen=function()
+                if not enabled() then return end
+                local ok,installed=pcall(function()
+                    require("apps/reader/readerui")
+                    return M.install(enabled)
+                end)
+                if ok and installed then M.beforeLibraryOpen=nil end
+            end
+        end
+        return true
+    end
     local Info=require("ui/widget/infomessage")
     local Rolling=require("apps/reader/modules/readerrolling")
     local screen=require("device").screen
@@ -262,11 +277,18 @@ function M.install(enabled)
         if old then old:close()end
     end
     local open,progress=Reader.showReaderCoroutine,Rolling.showEngineProgress
+    if type(open)~="function" then return ok and type(host.patchOpen)=="function" end
     function Reader:showReaderCoroutine(file,provider,seamless)
         close()
         if seamless or not enabled()then return open(self,file,provider,seamless)end
-        return scopeFactory(Info,function(opts)return opts and opts.timeout==0 and not opts.invisible end,
-            function()view=make(file);path=file;return view end,open,self,file,provider,seamless)
+        local result={pcall(scopeFactory,Info,function(opts)return opts and opts.timeout==0 and not opts.invisible end,
+            function()
+                local book=M.opening_book
+                M.opening_book=nil
+                view=make(file,book);path=file;return view
+            end,open,self,file,provider,seamless)}
+        if not result[1]then close();error(result[2],0)end
+        return unpack(result,2)
     end
     function Rolling:showEngineProgress(fraction)
         if not(view and self.ui and self.ui.document and self.ui.document.file==path)then return progress(self,fraction)end
@@ -293,6 +315,18 @@ function M.install(enabled)
         end
     end
     return true
+end
+
+function M.observeLibrary()
+    local DesktopOpen=package.loaded["desktop.open"]
+    if not DesktopOpen or DesktopOpen._moonflow_metadata or type(DesktopOpen.book)~="function"then return end
+    DesktopOpen._moonflow_metadata=true
+    local open=DesktopOpen.book
+    function DesktopOpen.book(plugin,book,...)
+        if M.beforeLibraryOpen then M.beforeLibraryOpen()end
+        M.opening_book=book
+        return open(plugin,book,...)
+    end
 end
 
 return M

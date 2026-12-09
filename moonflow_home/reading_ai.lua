@@ -15,12 +15,25 @@ function M.cancel(owner,expected)
     local request=owner.ai_request
     if not request or(expected and request~=expected)then return end
     owner.ai_request=nil
+    if M.background==request then M.background=nil end
     if request.handle and type(request.handle.cancel)=="function"then request.handle.cancel()end
 end
 function M.cancelVisible()
     local companion=package.loaded["moonflow_home.companion"]
     if not companion then return end
     for owner in pairs(companion.live)do M.cancel(owner)end
+end
+function M.prepareVisible()
+    local options=require("moonflow_home.options")
+    if not options.get("critter_ai") or not options.get("critter_ai_auto")
+        or options.get("critter_ai_day")==os.date("%Y-%m-%d") then return end
+    local Network=require("ui/network/manager")
+    if not Network:isConnected() then return end
+    local companion=package.loaded["moonflow_home.companion"]
+    if not companion then return end
+    for owner in pairs(companion.live) do
+        if owner.active and owner.slot and M.request(owner,false,true) then return end
+    end
 end
 function M.capture(ui,snapshot)
     if not require("moonflow_home.options").get("critter_ai")then return end
@@ -98,7 +111,7 @@ local function windowOptions(owner)
     return {owner=owner,anchor=owner.bubble and owner.bubble.anchor or{x=margin,y=Theme.px(2*t.control.height),
         w=screen:getWidth()-2*margin,h=Theme.px(3*t.control.height)},
         side=require("moonflow_home.options").get(owner.panel and "critter_panel_side"or "critter_side"),
-        critter_rect=owner.critter_rect,style=require("moonflow_home.vendor.settings").bubbleStyle(),
+        critter_rect=owner.critter_rect,style=owner.bubble and owner.bubble.style or require("moonflow_home.vendor.settings").bubbleStyle(),
         unit=owner.bubble and owner.bubble.unit or Theme.px(2),scale=owner.bubble and owner.bubble.scale or Theme.scale()/100,
         faces={message=require("moonflow_home.fonts").face(false),message_bold=require("moonflow_home.options").get("critter_text_bold")}}
 end
@@ -170,7 +183,8 @@ function M.request(owner,_force,passive,kind)
         configured,on=pcall(AI.isConfigured)
     end
     local Network=package.loaded["ui/network/manager"]
-    if not configured or not on or Network and Network.is_wifi_on==false then
+    if not configured or not on or Network and (Network.is_wifi_on==false
+        or passive and Network.isConnected and not Network:isConnected()) then
         if not passive then return not not fallback(owner,context,kind)end
         return false
     end
@@ -183,7 +197,7 @@ function M.request(owner,_force,passive,kind)
         return false
     end
     local day=os.date("%Y-%m-%d")
-    if passive and options.get("critter_ai_day")==day then return false end
+    if passive and (M.background or options.get("critter_ai_day")==day) then return false end
     if owner.ai_retry_at and os.time()<owner.ai_retry_at then
         if not passive then return not not fallback(owner,context,kind)end
         return false
@@ -191,7 +205,7 @@ function M.request(owner,_force,passive,kind)
     local request={key=key,show=not passive,kind=kind}
     if request.show then notice(_("正在准备这本书的问题…"))end
     owner.ai_request=request
-    if passive then options.set("critter_ai_day",day)end
+    if passive then M.background=request end
     local idx=tonumber(context.chapter_idx)
     if idx and idx>1 and type(AI.priorSummaries)=="function"then
         local ok,summary=pcall(AI.priorSummaries,{source_id=context.source_id,stable_id=context.stable_id},idx,2)
@@ -200,6 +214,7 @@ function M.request(owner,_force,passive,kind)
     local function complete(raw)
         if owner.ai_request~=request then return end
         owner.ai_request=nil
+        if M.background==request then M.background=nil end
         local items,seen={},{}
         if queue and queue.previous then seen[queue.previous]=true end
         if type(raw)=="table"and type(raw.questions)=="table"then
@@ -217,10 +232,11 @@ function M.request(owner,_force,passive,kind)
             and not require("ui.exit_windows").exiting
         if #items==0 then
             owner.ai_retry_at=os.time()+60
-            if can_show then fallback(owner,context,kind)end
+            if can_show then fallback(owner,context,request.kind)end
             return
         end
         owner.ai_retry_at=nil
+        if passive then options.set("critter_ai_day",day)end
         if not M.cache[key] then M.order[#M.order+1]=key end
         local batch={items={},next=1,normal={},fun={}}
         for _,item in ipairs(items)do

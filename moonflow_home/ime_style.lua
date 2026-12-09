@@ -163,6 +163,24 @@ local function styleLabels(node, frameWidth, faces, Theme, ink, muted, alternate
     end
 end
 
+local function paintKey(frame, bb, x, y)
+    local color = frame.background
+    if not color then return frame.moonflow_native_paint(frame, bb, x, y) end
+    local w, h = frame.width or frame.moonflow_width, frame.height or frame.moonflow_height
+    local r = frame.moonflow_round
+    local draw = bb[frame.moonflow_rect]
+    if h>2*r then draw(bb, x, y + r, w, h - 2 * r, color)end
+    for _,band in ipairs(frame.moonflow_corners)do
+        local offset,start,rows=band[1],band[2],band[3]
+        draw(bb,x+offset,y+start,w-2*offset,rows,color)
+        draw(bb,x+offset,y+h-start-rows,w-2*offset,rows,color)
+    end
+    -- Let the native container draw its border, label and focus exactly once.
+    frame.background = nil
+    frame.moonflow_native_paint(frame, bb, x, y)
+    frame.background = color
+end
+
 local function styleKeys(keyboard, strip, root, BB, Theme)
     local colors = strip.moonflow_colors
     root.background = colors.panel
@@ -172,6 +190,7 @@ local function styleKeys(keyboard, strip, root, BB, Theme)
     local inset = Theme.px(6)
     local lightGray = BB.COLOR_LIGHT_GRAY
     local colorType = type(lightGray)
+    local corners = {}
     for _, row in ipairs(keyboard.layout or {}) do
         for _, key in ipairs(row) do
             local frame = key.keyboard == keyboard and key[1]
@@ -184,6 +203,25 @@ local function styleKeys(keyboard, strip, root, BB, Theme)
                 local border = frame.bordersize or 0
                 frame.radius = math.max(0, math.min(rounding,
                     math.floor(math.min(key.width, key.height) / 2) - border))
+                if frame.radius > 0 and not frame.moonflow_native_paint then
+                    local r = frame.radius + border
+                    if not corners[r] then
+                        local spans = {}
+                        for i = 0, r - 1 do
+                            local offset=math.floor(r-math.sqrt(r*r-(r-i-.5)^2)+.5)
+                            local last=spans[#spans]
+                            if last and last[1]==offset then last[3]=last[3]+1
+                            else spans[#spans+1]={offset,i,1} end
+                        end
+                        corners[r] = spans
+                    end
+                    frame.moonflow_native_paint = frame.paintTo
+                    frame.moonflow_corners = corners[r]
+                    frame.moonflow_round = r
+                    frame.moonflow_width,frame.moonflow_height=key.width,key.height
+                    frame.moonflow_rect=BB.isColor8(frame.background) and "paintRect" or "paintRectRGB32"
+                    frame.paintTo = paintKey
+                end
                 -- KOReader's flash forces two synchronous paints and waits
                 -- for the display before invoking the key callback.
                 key.flash_keyboard = false
@@ -201,7 +239,7 @@ function M.install(assign)
     local Theme = require("ui.themes")
     local Geometry = require("ui/geometry")
     local original = Strip.new
-    local cached_theme,cached_accent,cached_color,cached_style,cached_palette
+    local cached_theme,cached_accent,cached_color,cached_style,cached_palette,cached_faces,cached_scale
     assign(Strip, "new", function(class, opts)
         local strip = original(class, opts)
         local style = Options.get("ime_clean_style")
@@ -214,16 +252,18 @@ function M.install(assign)
         end
         strip.moonflow_style = style
         local theme=Theme.current()
+        local scale=Theme.scale()
         local device=require("device")
         local color=(not device.hasColorScreen or device:hasColorScreen())
             and (not device.screen.isColorEnabled or device.screen:isColorEnabled())
         if not cached_palette or theme~=cached_theme or theme.color.accent~=cached_accent
-            or color~=cached_color or style~=cached_style then
-            cached_theme,cached_accent,cached_color,cached_style=theme,theme.color.accent,color,style
+            or color~=cached_color or style~=cached_style or scale~=cached_scale then
+            cached_theme,cached_accent,cached_color,cached_style,cached_scale=theme,theme.color.accent,color,style,scale
             cached_palette=palette(BB,Theme,style)
+            cached_faces={}
         end
         strip.moonflow_colors = cached_palette
-        strip.moonflow_faces = {}
+        strip.moonflow_faces = cached_faces
         strip.moonflow_radius = Theme.px(Options.get("ime_key_radius"))
         styleStrip(strip, strip.moonflow_colors, BB, Theme, Geometry)
         return strip

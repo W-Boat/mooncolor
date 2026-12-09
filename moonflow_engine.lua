@@ -39,10 +39,8 @@ function Engine.install()
         Settings=require("utils.settings")
         assert(type(Settings.getSource)=="function"and type(Settings.saveSource)=="function","请更新月读")
         require("moonflow_migrate").run()
-        require("moonflow_home.paths").userRoot()
         require("moonflow_nav").install(Engine,assign)
         require("moonflow_home.statusbar").install(Engine,assign)
-        require("moonflow_home.story_clock").registerBar()
         local ok,Ext=pcall(require,"utils.extension")
         if ok and Ext.POINTS and Ext.POINTS["reader.chapter_variant"] then
             require("moonflow_home.reading_style").attach(assign)
@@ -50,6 +48,12 @@ function Engine.install()
         if ok and Ext.POINTS and Ext.POINTS["highlight.buttons"]then
             require("moonflow_home.selection_menu").register(Ext,function()
                 return Engine.config().selection_compact
+            end)
+        end
+        if ok and Ext.POINTS and Ext.POINTS["desktop.opened"] then
+            Ext.add("desktop.opened",function()
+                local loading=package.loaded["moonflow_home.loading"]
+                if loading then loading.observeLibrary()end
             end)
         end
         local options=require("moonflow_home.options")
@@ -64,6 +68,10 @@ function Engine.install()
         return false
     end
     Engine.installed,Engine.error=true,nil
+    require("ui/uimanager"):nextTick(function()
+        local ok,err=pcall(function()require("moonflow_home.story_clock").registerBar()end)
+        if not ok then require("logger").warn("moonflow reader bar",err)end
+    end)
     return true
 end
 function Engine.attachReflow()
@@ -75,7 +83,11 @@ function Engine.attachLoading()
     local ok,installed=pcall(function()
         return require("moonflow_home.loading").install(function()return Engine.config().loading_screen end)
     end)
-    if ok and installed then Engine.coverage.loading_screen=true;return true end
+    if ok and installed then
+        require("moonflow_home.loading").observeLibrary()
+        Engine.coverage.loading_screen=true
+        return true
+    end
     require("logger").warn("moonflow opening view unavailable",installed)
     return false
 end

@@ -84,9 +84,9 @@ end
 
 -- Extend Moon's writer as it builds the archive. There is no second ZIP pass,
 -- and the style is shared by all chapters rather than copied into each one.
-local function write(opts,css,progress)
+local function write(opts,css,progress,assets,body_attributes)
     local Html=require("convert.html2epub")
-    if not css then return Html.write(opts,progress)end
+    if not css and not assets then return Html.write(opts,progress)end
     local Archiver=require("ffi/archiver")
     local factory=Archiver.Writer.new
     local archive
@@ -96,14 +96,42 @@ local function write(opts,css,progress)
         local add=writer.addFileFromMemory
         function writer:addFileFromMemory(path,data,mtime)
             if path=="OEBPS/content.opf"then
-                local manifest='<item id="moonflow-style" href="moonflow.css" media-type="text/css"/>'
+                local manifest={}
+                if css then
+                    manifest[1]='<item id="moonflow-style" href="moonflow.css" media-type="text/css"/>'
+                    if not add(self,"OEBPS/moonflow.css",css,mtime)then return nil end
+                end
+                for i,asset in ipairs(assets or {})do
+                    local bytes
+                    if asset.encoded then
+                        bytes=require("mime").unb64(asset.encoded)
+                    else
+                        local file=io.open(asset.path,"rb")
+                        if not file then return nil end
+                        bytes=file:read(8*1024*1024+1)or ""
+                        file:close()
+                    end
+                    if not bytes then return nil end
+                    if #bytes>8*1024*1024 or not add(self,"OEBPS/"..asset.name,bytes,mtime)then return nil end
+                    manifest[#manifest+1]=string.format('<item id="moonflow-img-%d" href="%s" media-type="%s"/>',i,asset.name,asset.type)
+                end
                 local count
-                data,count=data:gsub("</manifest>",manifest.."</manifest>",1)
-                if count~=1 or not add(self,"OEBPS/moonflow.css",css,mtime)then return nil end
-            elseif path:match("^OEBPS/chapter_%d+%.xhtml$")then
-                local count
-                data,count=data:gsub("</head>",'<link rel="stylesheet" type="text/css" href="moonflow.css"/></head>',1)
+                data,count=data:gsub("</manifest>",table.concat(manifest,"\n").."</manifest>",1)
                 if count~=1 then return nil end
+            elseif path:match("^OEBPS/chapter_%d+%.xhtml$")then
+                if assets then
+                    data=data:gsub('<html xmlns="http://www.w3.org/1999/xhtml"','<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"',1)
+                    local head,tail=data:match("^(.-</head>)(.*)$")
+                    if head then data=head:gsub("<style[^>]*>.-</style>","")..tail end
+                    if body_attributes then
+                        data=data:gsub("<body>",function()return "<body"..body_attributes..">"end,1)
+                    end
+                end
+                if css then
+                    local count
+                    data,count=data:gsub("</head>",'<link rel="stylesheet" type="text/css" href="moonflow.css"/></head>',1)
+                    if count~=1 then return nil end
+                end
             end
             return add(self,path,data,mtime)
         end
@@ -120,6 +148,8 @@ local function write(opts,css,progress)
 end
 
 function M.convert(converter,opts,config,progress)
+    if config.archive then return require("moonflow_home.reflow_rich").repack(opts,config,progress)end
+    if config.html then return require("moonflow_home.reflow_rich").fromHTML(opts,config,write,progress)end
     local text,err=opts.text
     if not text then
         local source=config.chapters=="markdown" and opts.source or opts.text_file or opts.source
@@ -237,6 +267,24 @@ function M.install()
     local TaskDialog=require("workers.ui.task_dialog")
     local originalStart=TaskDialog.start
     local converterInstalled
+    local reflow
+    local function richRun(ui,identity,config,report,done)
+        local file=ui.document.file
+        local Paths=require("utils.paths")
+        local dir=Paths.bookWorkDir(identity.stable_id,identity.source_id).."/reflow"
+        if not Paths.ensureDir(dir)then done({ok=false,err=_("无法创建转换缓存")});return end
+        local dest=dir.."/book.epub"
+        local book=identity.book or {}
+        local job=build(nil,{source=file,dest=dest,title=book.title,author=book.authors},config,function(ok,err)
+            if not ok then done({ok=false,err=err});return end
+            local Derived=require("reader.session.derived_note")
+            if Derived.purge then pcall(Derived.purge,dest)end
+            local meta=require("json").encode{origin=file,file=dest}
+            local written,why=require("utils.fs").write(dir.."/meta.json",meta)
+            done({ok=not not written,file=written and dest or nil,err=why})
+        end,report)
+        return {cancel=function()job.cancel();os.remove(dest..".part")end}
+    end
     function TaskDialog.start(spec)
         if type(spec.key)~="string" or spec.key:sub(1,7)~="reflow\0"then return originalStart(spec)end
         local reader=package.loaded["apps/reader/readerui"]
@@ -246,16 +294,29 @@ function M.install()
         local file,identity=ui.document.file,snapshot.identity
         if spec.key~="reflow\0"..identity.source_id.."\0"..identity.stable_id then return originalStart(spec)end
         local is_txt=file:lower():match("%.txt$")~=nil
+        local ext=file:lower():match("%.([^./]+)$")
+        local is_epub=ext=="epub"
+        local is_html=ext=="html" or ext=="htm" or ext=="xhtml"
+        local is_fb2=ext=="fb2"
+        local rich=is_epub or is_html or is_fb2
         local markdown=isMarkdown(file)
         local embed,ask=Options.get("reflow_embed_styles"),is_txt and Options.get("reflow_ask_chapters")
         if markdown then
             if M.markdownAvailable()then ask=false else markdown=false end
         end
-        if not embed and not ask and not markdown then return originalStart(spec)end
-        local function start(rule)
+        local function start(rule,style,images,notes)
             if reader.instance~=ui or not ui.document or ui.document.file~=file then return end
-            local config=embed and M.capture(ui,identity)or {}
+            local config=style and style.value=="plugin" and M.capture(ui,identity) or {}
+            if style then config.style=style.value;config.css=config.css or style.css end
             config.chapters=markdown and "markdown" or rule or "auto"
+            if rich and style then
+                config.archive,config.html,config.fb2=is_epub,is_html or is_fb2,is_fb2
+                config.images,config.notes=images,notes
+                spec.run=function(report,done)return richRun(ui,identity,config,report,done)end
+                spec.restartable=false
+                spec.cancellable=true
+                return originalStart(spec)
+            end
             if not config.css and not config.mode and config.chapters=="auto"then return originalStart(spec)end
             if not converterInstalled then
                 local Converter=require("convert.text2epub")
@@ -281,13 +342,89 @@ function M.install()
             end
             return originalStart(spec)
         end
-        if not ask then return start("auto")end
+        local function withStyle(rule)
+            local List=require("ui.themes.widgets.list")
+            local styles=require("moonflow_home.reflow_rich").styles
+            local choices,by_id={},{}
+            if not rich then
+                choices[1]={value="native",text=_("月读默认排版"),icon="article"}
+                by_id.native=choices[1]
+            end
+            for _,style in ipairs(styles)do
+                if style.value~="source" or is_html or is_fb2 then
+                    choices[#choices+1]=style;by_id[style.value]=style
+                end
+            end
+            List:new{title=_("EPUB 排版样式"),centered=true,items=choices,
+                current=embed and "plugin" or (choices[1] and choices[1].value),
+                on_select=function(value)
+                    local style=by_id[value]
+                    if not style then return end
+                    if not rich then return start(rule,style)end
+                    local contents={
+                        {value="both",text=_("保留图片和脚注"),icon="collections_bookmark"},
+                        {value="images",text=_("仅保留图片"),icon="image"},
+                        {value="notes",text=_("仅保留脚注"),icon="sticky_note_2"},
+                        {value="text",text=_("仅保留正文"),icon="article"},
+                    }
+                    List:new{title=_("EPUB 保留内容"),centered=true,items=contents,current="both",
+                        on_select=function(kind)
+                            start(rule,style,kind=="both"or kind=="images",kind=="both"or kind=="notes")
+                        end}:show()
+                end}:show()
+        end
+        if not ask then return withStyle("auto")end
         local choices={}
         for i,choice in ipairs(require("moonflow_home.chapter_rules").choices)do choices[i]=choice end
         if M.markdownAvailable()then
             choices[#choices+1]={value="markdown",text=_("Markdown 格式"),icon="markdown"}
         end
-        require("ui.themes.widgets.list"):new{title=_("TXT 分章规则"),centered=true,items=choices,on_select=start}:show()
+        require("ui.themes.widgets.list"):new{title=_("TXT 分章规则"),centered=true,items=choices,on_select=withStyle}:show()
+    end
+    -- Remove Moon's old warning for rich inputs while keeping its existing
+    -- selection of cached/rebuild editions and opening the result.
+    local ok,host=pcall(require,"features.reflow")
+    if ok and type(host.show)=="function" then
+        reflow=host.show
+        function host.show(ui,...)
+            local file=ui and ui.document and ui.document.file or ""
+            local ext=file:lower():match("%.([^./]+)$")
+            if ext~="epub" and ext~="html" and ext~="htm" and ext~="xhtml" and ext~="fb2" then return reflow(ui,...)end
+            local Confirm=require("ui.themes.widgets.confirm")
+            local new=Confirm.new
+            local gettext=require("gettext")
+            local warning=gettext("只保留文字并重新识别章节，图片、脚注和原排版会丢失；排版版另存，原书保留不变。继续？")
+            local resume=gettext("检测到上次未完成的排版，将从断点继续。图片、脚注和原排版仍会丢失；排版版另存，原书保留不变。")
+            local function withoutLegacyWarning(callback,...)
+                function Confirm:new(opts)
+                    local message=opts.text or ""
+                    if message:find(warning,1,true)==1 or message:find(resume,1,true)==1 then
+                        return {show=function()opts.ok_callback()end}
+                    end
+                    return new(self,opts)
+                end
+                local result={pcall(callback,...)}
+                Confirm.new=new
+                if not result[1]then error(result[2],0)end
+                return unpack(result,2)
+            end
+            local Sheet=require("ui.themes.widgets.sheet")
+            local oldSheet=Sheet.new
+            function Sheet:new(opts)
+                if opts.title==gettext("转为 EPUB") or opts.title==gettext("优化排版") then
+                    local item=opts.items and opts.items[2]
+                    if item and item.callback then
+                        local callback=item.callback
+                        item.callback=function(...)return withoutLegacyWarning(callback,...)end
+                    end
+                end
+                return oldSheet(self,opts)
+            end
+            local success,result=pcall(withoutLegacyWarning,reflow,ui,...)
+            Sheet.new=oldSheet
+            if not success then error(result,0)end
+            return result
+        end
     end
     M.installed=true
 end

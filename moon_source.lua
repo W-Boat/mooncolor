@@ -58,6 +58,8 @@ local function entries(desktop)
                 end,
             }},
             {title=_("阅读扩展"),rows={
+                function(width)return row{width=width,title=_("阅读快捷面板"),icon="dashboard",kind="nav",
+                    callback=function()require("moonflow_home.copilot").readerSettings(desktop)end}end,
                 toggle("reading_rhythm",_("段落呼吸灯 · Beta"),_("用跟随主题色的页顶细线显示翻页节奏"),"monitor_heart"),
                 function(width)return row{width=width,title=_("阅读时区 · Beta"),kind="nav",icon="hourglass_top",
                     subtitle=_("从阅读快捷面板生成，在月读页眉或页脚添加"),
@@ -118,7 +120,7 @@ local function entries(desktop)
                     callback=function()require("moonflow_home.reflow").pickMarkdown(desktop)end}end,
                 function(width)
                     local Options=require("moonflow_home.options")
-                    return row{width=width,title=_("重建时写入当前样式"),icon="palette",toggle=Options.get("reflow_embed_styles"),
+                    return row{width=width,title=_("默认选中当前阅读样式"),icon="palette",toggle=Options.get("reflow_embed_styles"),
                         callback=function()
                             Options.set("reflow_embed_styles",not Options.get("reflow_embed_styles"))
                             if desktop.settings_overlay then desktop.settings_overlay:updateView()end
@@ -160,6 +162,9 @@ return {api=1,id=Engine.ID,version=Engine.VERSION,
         Engine.attachReflow()
         require("moonflow_home.panel").attach(false)
         local ui=plugin and plugin.ui
+        require("ui/uimanager"):nextTick(function()
+            if ui and ui.document then require("moonflow_home.copilot").syncReaderActions()end
+        end)
         if ui and ui.highlight then
             local function attach()
                 require("moonflow_home.selection_menu").attach(ui.highlight,function()

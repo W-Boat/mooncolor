@@ -218,7 +218,7 @@ function M:requestFacts()
             local UI=require("ui/uimanager")
             local defer=UI.tickAfterNext or UI.nextTick
             defer(UI,function()
-                if self.active and self.generation==generation then require("moonflow_home.reading_ai").request(self,false,true)end
+                if self.active and self.generation==generation then require("moonflow_home.reading_ai").prepareVisible()end
             end)
         end
     end)
@@ -234,6 +234,10 @@ function M:onActivate()
     if self.pending or not cached or self.facts~=cached or self.phrase~=Companion.visible(cached)then
         self.pending=nil
         self:requestFacts()
+    elseif O.get("critter_ai") and O.get("critter_ai_auto") and O.get("critter_ai_day")~=os.date("%Y-%m-%d") then
+        require("ui/uimanager"):nextTick(function()
+            if self.active then require("moonflow_home.reading_ai").prepareVisible()end
+        end)
     end
 end
 function M:onDeactivate()

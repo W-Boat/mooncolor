@@ -15,6 +15,21 @@ check("TXT rules split Chinese volumes, numeric headings and continuous text",fu
     assert(#long.chapters==2 and long.chapters[2].toc==false and not long.chapters[2].html:find("<h1>",1,true))
 end)
 
+check("rich reflow separates style, images and semantic notes",function()
+    local Rich=require("moonflow_home.reflow_rich")
+    local source=[=[<html><head><link rel="stylesheet" href="old.css"/><style>p{color:red}</style></head>
+<body><p style="font-size:2em">Keep<a href="#note" epub:type="noteref">1</a><img src="a.png"/></p>
+<div><aside epub:type="footnote" id="note"><div>Note</div></aside><p>Keep too</p></div></body></html>]=]
+    local all=Rich.content(source,{style="paper",images=true,notes=true})
+    assert(all:find("a.png",1,true) and all:find("Note",1,true) and all:find("#note",1,true))
+    assert(not all:find("old.css",1,true) and not all:find("font-size",1,true))
+    local notes=Rich.content(source,{style="source",images=false,notes=true})
+    assert(notes:find("old.css",1,true) and notes:find("Note",1,true) and not notes:find("a.png",1,true))
+    local text=Rich.content(source,{style="paper",images=false,notes=false})
+    assert(not text:find("Note",1,true) and not text:find("#note",1,true)
+        and text:find("<div><p>Keep too</p></div>",1,true))
+end)
+
 check("native convert action offers TXT rules and leaves other tasks on the host path",function()
     local Reflow=require("moonflow_home.reflow")
     local modules={"workers.ui.task_dialog","workers.job","apps/reader/readerui","reader.session","convert.text2epub"}
@@ -50,6 +65,8 @@ check("native convert action offers TXT rules and leaves other tasks on the host
     TaskDialog.start(spec)
     assert(list.title=="TXT 分章规则" and #list.items>=4 and pushed==different)
     list.on_select("numbered")
+    assert(list.title=="EPUB 排版样式" and pushed==different)
+    list.on_select("paper")
     assert(pushed==spec)
     spec.run(function()end,function(ok)assert(ok)end)
     assert(handled=="moonflow")
@@ -60,7 +77,18 @@ check("native convert action offers TXT rules and leaves other tasks on the host
     list=nil
     local unmodified={key=spec.key}
     TaskDialog.start(unmodified)
-    assert(pushed==unmodified and not list)
+    assert(list.title=="EPUB 排版样式" and list.current=="native")
+    list.on_select("native")
+    assert(pushed==unmodified)
+    ui.document.file="/books/novel.epub"
+    TaskDialog.start({key=spec.key})
+    assert(list.title=="EPUB 排版样式")
+    for _,item in ipairs(list.items)do assert(item.value~="source")end
+    list.on_select("paper")
+    assert(list.title=="EPUB 保留内容" and #list.items==4)
+    ui.document.file="/books/novel.html"
+    TaskDialog.start({key=spec.key})
+    assert(list.items[#list.items].value=="source")
     saved.reflow_ask_chapters,saved.reflow_embed_styles=old_ask,old_embed
     Reflow.capture,List.new,Paths.bookWorkDir=capture,new,workdir
     Reflow.installed=nil

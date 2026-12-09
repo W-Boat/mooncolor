@@ -165,8 +165,19 @@ local function download(desktop,host,code)
             local book=require("book.books_db").get("local",path)
             if not finish(run)then return end
             if desktop.closed or require("ui.exit_windows").exiting then return end
-            desktop:onEvent("shelf_changed")
-            if book and desktop.plugin then
+            if desktop.onEvent then desktop:onEvent("shelf_changed")end
+            local ui=desktop.moonflow_reader
+            local Reader=package.loaded["apps/reader/readerui"]
+            if ui then
+                if not (Reader and Reader.instance==ui and ui.document and book and source.openBookAsync)then
+                    return toast(_("已导入月读书库"))
+                end
+                local document=ui.document
+                source:openBookAsync({source_id="local",stable_id=path,book=book,source=source},nil,function(file,err)
+                    if file and Reader.instance==ui and ui.document==document then ui:switchDocument(file)
+                    elseif not file then toast(err or _("已导入月读书库"))end
+                end)
+            elseif book and desktop.plugin then
                 require("desktop.open").book(desktop.plugin,book)
             else
                 toast(_("已导入月读书库"))

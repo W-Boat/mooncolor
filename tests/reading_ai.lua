@@ -64,7 +64,9 @@ check("ai-daily-cap-survives-module-reload-and-cancellation-is-owner-scoped",fun
     assert(Reading.request(second,false,true))
     local second_request=second.ai_request
     Reading.cancel(c)
-    assert(second.ai_request==second_request and saved.critter_ai_day==os.date("%Y-%m-%d"))
+    assert(second.ai_request==second_request)
+    pending({questions={payload}})
+    assert(saved.critter_ai_day==os.date("%Y-%m-%d"))
     local before=request_count
     local reloaded=dofile(PLUGIN_ROOT.."/moonflow_home/reading_ai.lua")
     assert(not reloaded.request(third,false,true)and request_count==before)
@@ -89,6 +91,34 @@ check("ai-cancelled-owner-drops-late-batches-and-malformed-results-do-not-retry-
     assert(Reading.request(c,true)and Window.current and request_count==count)
     Window.close()
     O.set("critter_ai",false);O.set("critter_ai_auto",false);c:destroy()
+end)
+check("network event preloads one Moon AI topic batch without showing a dialog",function()
+    local UI=require("ui/uimanager")
+    local network="ui/network/manager"
+    local old=package.loaded[network]
+    local tick=UI.nextTick
+    local connected,queued=false
+    package.loaded[network]={isConnected=function()return connected end}
+    UI.nextTick=function(_,fn)queued=fn end
+    local main=dofile(PLUGIN_ROOT.."/main.lua")
+    local critter={active=true,slot={},ctx=ctx}
+    Companion.live[critter]=true
+    O.set("critter_ai",true);O.set("critter_ai_auto",true);O.set("critter_ai_day","")
+    local count=request_count
+    main:onNetworkConnected()
+    assert(queued and count==request_count)
+    queued()
+    assert(count==request_count)
+    connected=true
+    main:onNetworkConnected();queued()
+    assert(request_count==count+1 and not Window.current)
+    main:onNetworkConnected();queued()
+    assert(request_count==count+1)
+    pending({questions={payload}})
+    assert(not Window.current and not Reading.background)
+    O.set("critter_ai",false);O.set("critter_ai_auto",false);O.set("critter_ai_day","")
+    Companion.live[critter]=nil
+    UI.nextTick,package.loaded[network]=tick,old
 end)
 check("anchored-original-popup-keeps-critter-and-bubble-coordinates",function()
     local theme=require("ui.themes")

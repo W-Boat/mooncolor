@@ -165,7 +165,6 @@ end
 
 function M.settings(desktop)
     local Overlay=require("desktop.pages.setting.overlay")
-    local ReaderSettings=require("desktop.pages.setting.reader")
     local Host=require("reader.highlight_menu")
     local Settings=require("utils.settings")
     local Row=require("ui.themes.widgets.row")
@@ -175,6 +174,7 @@ function M.settings(desktop)
     end
     local function readerSettings()
         local reader=Settings.get("reader")
+        reader.reader_popup_seen=reader.reader_popup_seen or {}
         reader.reader_popup_seen[LOOKUP]=reader.reader_popup_seen[LOOKUP] or {title=_("月读")}
         return reader
     end
@@ -215,12 +215,57 @@ function M.settings(desktop)
         return rows
     end
     local function manage()
-        -- The native rows save the native button visibility/order. Their
-        -- repaint callback can update this overlay without rebuilding Home.
         Overlay.push(desktop,{id="feature:ext.moonflow:selection-order",title=_("按钮顺序与显示"),
             sections=function()
-                readerSettings()
-                return {{title=_("按钮"),rows=ReaderSettings:popupRows({updateView=refresh})}}
+                local reader=readerSettings()
+                local order=Host.order()
+                local enabled,hidden={},{}
+                for _,id in ipairs(order)do
+                    local list=Host.isEnabled(id) and enabled or hidden
+                    list[#list+1]=id
+                end
+                local Theme=require("ui.themes")
+                local Button=require("ui.themes.widgets.button")
+                local Group=require("ui/widget/horizontalgroup")
+                local Span=require("ui/widget/horizontalspan")
+                local function rows(ids,visible)
+                    local result={}
+                    for index,id in ipairs(ids)do
+                        result[#result+1]=function(width)
+                            local size=Theme.px(36)
+                            local function control(icon,on,callback)
+                                return Button:new{icon=icon,variant="ghost",width=size,height=size,
+                                    enabled=on,callback=callback}
+                            end
+                            local function swap(other)
+                                local a,b
+                                for i,key in ipairs(order)do
+                                    if key==id then a=i elseif key==other then b=i end
+                                end
+                                if not(a and b)then return end
+                                order[a],order[b]=order[b],order[a]
+                                reader.reader_popup_button_order=order
+                                Settings.save("reader",reader);refresh()
+                            end
+                            local known=reader.reader_popup_seen[id]
+                            local gap=Theme.px(4)
+                            return Row.widget{width=width,title=known and known.title or id,chevron=false,
+                                icon="extension",status=Group:new{align="center",
+                                    control(visible and "visibility_off"or "visibility",true,function()
+                                        reader.reader_popup_buttons=reader.reader_popup_buttons or {}
+                                        reader.reader_popup_buttons[id]=not visible
+                                        Settings.save("reader",reader);refresh()
+                                    end),
+                                    Span:new{width=gap},
+                                    control("arrow_upward",visible and index>1,function()swap(ids[index-1])end),
+                                    Span:new{width=gap},
+                                    control("arrow_downward",visible and index<#ids,function()swap(ids[index+1])end),
+                                }}
+                        end
+                    end
+                    return result
+                end
+                return {{title=_("已启用"),rows=rows(enabled,true)},{title=_("未启用"),rows=rows(hidden,false)}}
             end})
     end
     Overlay.push(desktop,{id="feature:ext.moonflow:selection",title=_("选中菜单"),

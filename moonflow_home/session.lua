@@ -30,7 +30,7 @@ function M.open(ui)
     local now=os.time();M.current={at=now,paused=0,status=summary(ui),title=title(ui),ui=ui}
     local Session=package.loaded["reader.session"]
     M.current.snapshot=Session and Session.current()
-    M.current.identity=identity(ui)
+    M.current.identity=M.current.snapshot and M.current.snapshot.identity or identity(ui)
     local id=M.current.identity
     if id and id.book then
         M.current.title=id.book.title or M.current.title

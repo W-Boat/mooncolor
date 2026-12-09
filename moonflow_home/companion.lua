@@ -159,7 +159,10 @@ function M.talk(owner,builtin)
                 local AI=require("moonflow_home.reading_ai")
                 local show=require("moonflow_home.talk_window").open
                 show{owner=owner,anchor=anchor,side=require("moonflow_home.options").get(owner.panel and "critter_panel_side"or "critter_side"),
-                    style=Settings.bubbleStyle(),opener="想聊点什么？",options={
+                    critter_rect=owner.critter_rect,unit=owner.bubble and owner.bubble.unit or require("ui.themes").px(2),
+                    scale=owner.bubble and owner.bubble.scale or require("ui.themes").scale()/100,
+                    faces={message=face,message_bold=require("moonflow_home.options").get("critter_text_bold"),answer=face},
+                    style=owner.bubble and owner.bubble.style or Settings.bubbleStyle(),opener="想聊点什么？",options={
                         {text="普通话题",on_pick=function()AI.request(owner,true,false,"normal")end},
                         {text="趣味话题",on_pick=function()AI.request(owner,true,false,"fun")end},
                     }}

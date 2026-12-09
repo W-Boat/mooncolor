@@ -3,13 +3,19 @@ local Moonflow=require("ui/widget/container/widgetcontainer"):extend{name="moonf
 function Moonflow:init()
     if self.ui and self.ui.menu then self.ui.menu:registerToMainMenu(self)end
     if self.ui and self.ui.rolling then self:onDispatcherRegisterActions()end
-    require("ui/uimanager"):nextTick(function()
-        local Engine=require("moonflow_engine")
-        local first=not Engine.installed
-        if not Engine.install()then return end
-        local owner=self.ui and(self.ui.book or self.ui.moon)
-        if first then Engine.refresh(owner and owner.desktop)end
-    end)
+    local UI=require("ui/uimanager")
+    local after_paint=UI.tickAfterNext or UI.nextTick
+    after_paint(UI,function()require("moonflow_engine").install()end)
+end
+function Moonflow:onNetworkConnected()
+    local companion=package.loaded["moonflow_home.companion"]
+    if not companion or not next(companion.live)then return end
+    local options=require("moonflow_home.options")
+    if options.get("critter_ai") and options.get("critter_ai_auto") then
+        require("ui/uimanager"):nextTick(function()
+            require("moonflow_home.reading_ai").prepareVisible()
+        end)
+    end
 end
 function Moonflow:onDispatcherRegisterActions()
     require("dispatcher"):registerAction("moonflow_reading_style",{
