@@ -25,7 +25,7 @@ assert(not package.loaded["moonflow_home.panel"] and not package.loaded["moonflo
 paths=[MOON/'tests/?.lua',MOON/'book.koplugin/?.lua',MOON/'book.koplugin/?/init.lua',ROOT/'?.lua']
 lua.execute('package.path='+json.dumps(';'.join(p.as_posix()for p in paths)+';')+'..package.path')
 lua.globals().PLUGIN_ROOT=ROOT.as_posix()
-scratch=tempfile.TemporaryDirectory(prefix='moonflow-tests-',dir=ROOT.parent)
+scratch=tempfile.TemporaryDirectory(prefix='moonflow-tests-')
 lua.globals().TEST_SETTINGS=scratch.name.replace('\\','/')
 def host_attr(path, key):
     path = Path(path)
@@ -253,5 +253,6 @@ results=[dict(x.items())for x in lua.globals().results.values()]
 assert lua.eval('Engine.VERSION') == lua.eval('dofile(PLUGIN_ROOT.."/_meta.lua").version')
 report={'version':lua.eval('Engine.VERSION'),'passed':len(results),'moon_source':MOON.as_posix(),'koreader_layout_source':KOREADER.as_posix()if KOREADER.exists()else None,'cases':results,
     'limitations':'Real Moon widgets with device/font/canvas stubs; no on-device timing or waveform measurements.'}
-(ROOT/'test-results.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+report_path=Path(os.environ.get('MOON_TEST_REPORT',ROOT/'test-results.json'))
+report_path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(f'{len(results)} navigation and home integration checks passed')

@@ -98,6 +98,7 @@ function Moonflow:onPosUpdate(_,page)
     self:onPageUpdate(page)
 end
 function Moonflow:onDocumentRerendered()
+    if self.ui then self.ui.moonflow_ai_excerpt=nil end
     if self.ui and self.ui.moonflow_story_clock then require("moonflow_home.story_clock").update(self.ui, true) end
 end
 local function closeRoleChat(ui)
@@ -130,6 +131,7 @@ function Moonflow:onCloseDocument()
     if self.ui then self.ui.moonflow_story_clock=nil end
     closeRoleChat(self.ui)
     local S=package.loaded["moonflow_home.session"];if S then S.close(self.ui)end
+    if self.ui then self.ui.moonflow_ai_excerpt=nil end
 end
 function Moonflow:onExit()
     local rhythm=self.ui and self.ui.moonflow_rhythm

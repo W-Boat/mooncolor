@@ -96,10 +96,21 @@ function M.sections(desktop,changed)
     end
     local sections={
         {title="伴侣 · 角色与气泡",rows={
-            choice("角色",function()
-                Assets.ensureUserDir();Assets.relist();local values={}
-                for _,entry in ipairs(Assets.list())do values[#values+1]={entry.id,entry.name}end;return values
-            end,Settings.pick,Settings.setPick),
+            function(width)
+                local id=Settings.pick()
+                return Row.widget{width=width,title=_("角色"),icon=icons["角色"],kind="nav",
+                    status=Assets.name(id),status_on=true,callback=function()
+                        local items={}
+                        Assets.relist()
+                        for _,entry in ipairs(Assets.list())do
+                            items[#items+1]={value=entry.id,text=entry.name}
+                        end
+                        require("ui.themes.widgets.list"):new{title=_("角色"),items=items,current=Settings.pick(),
+                            centered=true,on_select=function(value)
+                                if value and value~=Settings.pick()then Settings.setPick(value);refresh()end
+                            end}:show()
+                    end}
+            end,
             choice("气泡样式",{{"pixel","像素（原版）"},{"smooth","圆滑（原版）"}},Settings.bubbleStyle,Settings.setBubbleStyle),
             action("你的称呼","会用于伴侣台词",Settings.userName()or "未设置",function()
                 require("ui.themes.widgets.input"):new{title="你的称呼（最多 20 个字）",fields={{text=Settings.userName()or ""}},

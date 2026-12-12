@@ -1,6 +1,8 @@
 -- SimpleUI integer pixel-art scaling, adapted to a bounded Moon bitmap cache.
 local M={cache={},order={},bytes=0}
 local LIMIT,MAX_BYTES=12,2*1024*1024
+local SOURCES=16
+local source_cache,source_order={},{}
 local BB=require("ffi/blitbuffer")
 local ffi=require("ffi")
 
@@ -57,11 +59,41 @@ local function ground(image,entry,box_h)
 end
 function M.clear()
     M.cache,M.order,M.bytes={},{},0 -- live widgets retain their own BB references
+    source_cache,source_order={},{}
 end
+
+local function decode(file,w,h,key)
+    local svg=file:lower():sub(-4)==".svg"
+    local cached=not svg and source_cache[key]
+    if cached then return cached,true end
+    local Render=require("ui/renderimage")
+    local bb,straight
+    if svg then bb,straight=Render:renderSVGImageFile(file,w,h)
+    else bb=Render:renderImageFile(file,false)end
+    if not bb then return end
+    local iw,ih=bb:getWidth(),bb:getHeight()
+    local visible,left,right=footprint(bb,iw,ih)
+    if visible<ih then
+        local cropped=BB.new(iw,visible,bb:getType())
+        cropped:blitFrom(bb,0,0,0,0,iw,visible)
+        bb:free()
+        bb=cropped
+    end
+    local small=not svg and math.max(iw,ih)<=64
+    local source={bb=bb,w=iw,h=ih,visible=visible,left=left,right=right,straight=straight,small=small}
+    if small then
+        source_cache[key]=source
+        source_order[#source_order+1]=key
+        if #source_order>SOURCES then source_cache[table.remove(source_order,1)]=nil end
+    end
+    return source,small
+end
+
 function M.file(file,w,h,max_pixel,shadow,selected)
     w,h=math.max(1,math.floor(w)),math.max(1,math.floor(h))
     local stamp=not selected and require("libs/libkoreader-lfs").attributes(file,"modification")or 0
-    local key=table.concat({file,stamp,w,h,max_pixel or ""},":")
+    local source_key=file.."\0"..stamp
+    local key=table.concat({source_key,w,h,max_pixel or ""},"\0")
     local entry=M.cache[key]
     if entry and M.order[#M.order]~=key then
         for i,cached_key in ipairs(M.order)do
@@ -75,30 +107,24 @@ function M.file(file,w,h,max_pixel,shadow,selected)
     if not entry then
         entry={bytes=0}
         local ok=pcall(function()
-            local Render=require("ui/renderimage")
-            local bb,straight
-            if file:lower():sub(-4)==".svg"then bb,straight=Render:renderSVGImageFile(file,w,h)
-            else bb=Render:renderImageFile(file,false)end
-            if not bb then return end
-            local iw,ih=bb:getWidth(),bb:getHeight()
+            local source,shared=decode(file,w,h,source_key)
+            if not source then return end
+            local bb,iw,ih=source.bb,source.w,source.h
             local factor=math.min(w/iw,h/ih)
-            local pixel=math.max(iw,ih)<=64 and factor>=1 and file:lower():sub(-4)~=".svg"
             local nw,nh
-            if pixel then
+            if source.small and factor>=1 then
                 local k=math.max(1,math.min(math.floor(factor),max_pixel or math.huge))
                 nw,nh,entry.pixel=iw*k,ih*k,k
             else nw,nh=math.max(1,math.floor(iw*factor)),math.max(1,math.floor(ih*factor))end
-            local visible,left,right=footprint(bb,iw,ih)
-            if visible<ih then
-                local cropped=BB.new(iw,visible,bb:getType())
-                cropped:blitFrom(bb,0,0,0,0,iw,visible)
-                bb:free();bb=cropped
-                nh=math.max(1,math.floor(nh*visible/ih+.5))
+            if source.visible<ih then nh=math.max(1,math.floor(nh*source.visible/ih+.5))end
+            if nw~=iw or nh~=source.visible then
+                local scaled=bb:scale(nw,nh)
+                if not shared then bb:free()end
+                bb=scaled
             end
-            if nw~=iw or nh~=visible then local scaled=bb:scale(nw,nh);bb:free();bb=scaled end
-            entry.bb,entry.w,entry.h,entry.straight=bb,nw,nh,straight
-            entry.base_l=math.floor(left*nw/iw)
-            entry.base_r=math.ceil(right*nw/iw)
+            entry.bb,entry.w,entry.h,entry.straight=bb,nw,nh,source.straight
+            entry.base_l=math.floor(source.left*nw/iw)
+            entry.base_r=math.ceil(source.right*nw/iw)
             entry.bytes=nw*nh*4
         end)
         if not ok then entry={bytes=0}end

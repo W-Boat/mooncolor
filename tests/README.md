@@ -4,7 +4,7 @@
 
 设置 MOON_TEST_SOURCE 为包含 book.koplugin 和 tests 的月读源码根目录；
 KOREADER_TEST_SOURCE 指向 KOReader/frontend，使用真实 HorizontalGroup、VerticalGroup 和 CenterContainer。
-运行 python tests/run.py，报告写入 test-results.json（忽略提交）。
+运行 python tests/run.py。临时文件使用 TMPDIR、TEMP 或 TMP 指定的目录。报告默认写入 test-results.json（忽略提交），也可以用 MOON_TEST_REPORT 指定输出路径。
 
 默认也会查找插件仓库同级的 koreader-2026.07/frontend；缺失时仅使用月读控件测试桩，报告中 koreader_layout_source 为 null。
 

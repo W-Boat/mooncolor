@@ -1,14 +1,19 @@
 -- Moon book identities and names, with no library scan until a recommendation.
 local M={}
-function M.current(ctx)
+function M.current(ctx, use_cached)
     if not ctx then return nil end
     local memo=ctx.shelf_memo
     if memo and memo.key then return memo.recent end
+    local facts=use_cached and package.loaded["moonflow_home.facts"]
+    if facts then
+        local book,available=facts.cachedBook(ctx)
+        if available then return book end
+    end
     -- We only display one title; do not populate the native shelf memo with
     -- an incomplete list or serialize all of its cards just for a phrase.
     local source=ctx.source or(ctx.desktop and ctx.desktop.source)
-    local Catalog=require("book.catalog")
     if not source then return nil end
+    local Catalog=require("book.catalog")
     return (Catalog.recentShelf(source.id,4))
 end
 function M.next(ctx,skip)

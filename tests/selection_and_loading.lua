@@ -305,6 +305,7 @@ check("native and legacy book openings share one full frame and strip-only progr
         R:showReader()
         assert(shown==nil and #updates==2)
         assert(metadata_refreshes==1 and labels["原始元数据书名"] and labels["甲 · 乙"])
+        assert(not labels["国\n国"],"opening height must reuse the real title's line metrics")
         assert(not labels["别的书"] and labels["缓存一言"].transparent and labels["“"].face)
         assert((quote_calls or 0)==math.max(1,previous_quotes))
         for _,r in ipairs(updates)do assert(r.w*r.h<first:getWidth()*first:getHeight()/100)end

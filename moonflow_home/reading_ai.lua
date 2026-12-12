@@ -11,6 +11,42 @@ local function cut(text,limit)
     while stop>0 and(text:byte(stop+1)or 0)>=128 and(text:byte(stop+1)or 0)<192 do stop=stop-1 end
     return text:sub(1,stop)
 end
+local function position(snapshot,ui)
+    local id=snapshot.identity
+    local book=id.book or{}
+    local scrolling=ui and ui.view and ui.view.view_mode=="scroll"
+    return {
+        source_id=id.source_id,stable_id=id.stable_id,title=book.title or "",authors=book.authors or "",
+        chapter_idx=snapshot.reading_chapter_idx or id.chapter_idx,percent=math.floor((snapshot.fraction or 0)*100),
+        page=snapshot.page or 0,offset=scrolling and ui.rolling and ui.rolling.current_pos or nil,
+    }
+end
+local function contextKey(context)
+    return table.concat({context.source_id,context.stable_id,context.chapter_idx or "",
+        context.page or "",context.percent or "",context.offset or ""},"\0")
+end
+local function readText(ui,context)
+    local doc=ui.document
+    local key=contextKey(context)
+    local last=doc and ui.moonflow_ai_excerpt
+    if last and last.document==doc and last.key==key then
+        context.current_page,context.prior_text=last.current_page,last.prior_text
+        return
+    end
+    local available,C=pcall(require,"reader.context")
+    if not available then return end
+    if C.visibleText then
+        local visible,visible_text=pcall(C.visibleText,ui,context.page)
+        if visible then context.current_page=cut(visible_text,750)end
+    end
+    if C.priorText then
+        local readable,prior=pcall(C.priorText,ui,context.page,1050)
+        if readable then context.prior_text=cut(prior,1050)end
+    end
+    if doc and (context.current_page or context.prior_text)then
+        ui.moonflow_ai_excerpt={document=doc,key=key,current_page=context.current_page,prior_text=context.prior_text}
+    end
+end
 function M.cancel(owner,expected)
     local request=owner.ai_request
     if not request or(expected and request~=expected)then return end
@@ -25,7 +61,7 @@ function M.cancelVisible()
 end
 function M.prepareVisible()
     local options=require("moonflow_home.options")
-    if not options.get("critter_ai") or not options.get("critter_ai_auto")
+    if M.background or not options.get("critter_ai") or not options.get("critter_ai_auto")
         or options.get("critter_ai_day")==os.date("%Y-%m-%d") then return end
     local Network=require("ui/network/manager")
     if not Network:isConnected() then return end
@@ -40,45 +76,34 @@ function M.capture(ui,snapshot)
     local ok,context=pcall(function()
         local S=package.loaded["reader.session"]
         snapshot=snapshot or S and S.current()
-        if not snapshot or not snapshot.identity then return nil end
-        local id=snapshot.identity;local book=id.book or{}
-        local context={source_id=id.source_id,stable_id=id.stable_id,title=book.title or "",authors=book.authors or "",
-            chapter_idx=snapshot.reading_chapter_idx or id.chapter_idx,percent=math.floor((snapshot.fraction or 0)*100),
-            page=snapshot.page or 0,at=os.time()}
-        local available,C=pcall(require,"reader.context")
-        if available and C.visibleText then
-            local visible,text=pcall(C.visibleText,ui,context.page)
-            if visible then context.current_page=cut(text,750)end
-        end
-        if available and C.priorText then
-            local readable,text=pcall(C.priorText,ui,context.page,1050)
-            if readable then context.prior_text=cut(text,1050)end
-        end
+        if not snapshot or not snapshot.identity or snapshot.ui and snapshot.ui~=ui then return end
+        local context=position(snapshot,ui)
+        if not (context.source_id and context.stable_id)then return end
+        if ui then readText(ui,context)end
         return context
     end)
     if ok and context then M.snapshot=context;return context end
 end
 function M.context(owner)
-    local UI=package.loaded["apps/reader/readerui"]
-    local snapshot
-    if owner.panel and UI and UI.instance and UI.instance.document then
-        snapshot=M.capture(UI.instance)
+    local Reader=package.loaded["apps/reader/readerui"]
+    local ui=owner.panel and Reader and Reader.instance
+    if ui and ui.document then
+        local S=package.loaded["reader.session"]
+        local snapshot=S and S.current()
+        if snapshot and snapshot.identity and (not snapshot.ui or snapshot.ui==ui) then
+            return position(snapshot,ui),ui
+        end
     end
-    local book=not snapshot and require("moonflow_home.library").current(owner.ctx)
-    if book then
-        snapshot=M.snapshot
-    elseif not snapshot then
-        return nil
-    end
-    if book and (not snapshot or snapshot.source_id~=book.source_id or snapshot.stable_id~=book.stable_id)then
+    local book=require("moonflow_home.library").current(owner.ctx,true)
+    if not book then return nil end
+    local snapshot=M.snapshot
+    if not snapshot or snapshot.source_id~=book.source_id or snapshot.stable_id~=book.stable_id then
         snapshot={source_id=book.source_id,stable_id=book.stable_id,title=book.title or "",authors=book.authors or "",
             chapter_idx=book.chapter_idx,percent=math.floor(book.percent or 0),current_page="",prior_text=""}
     end
     local context={};for k,v in pairs(snapshot)do context[k]=v end
-    if book then
-        context.title=book.title or context.title
-        context.authors=book.authors or context.authors
-    end
+    context.title=book.title or context.title
+    context.authors=book.authors or context.authors
     return context
 end
 function M.prompt(context,facts,previous)
@@ -150,14 +175,16 @@ function M.request(owner,_force,passive,kind)
     kind=kind or "reading"
     local options=require("moonflow_home.options")
     local enabled=options.get("critter_ai")
-    if passive and not enabled then return false end
-    local readable,context=pcall(M.context,owner)
+    local day=passive and os.date("%Y-%m-%d")
+    if passive and (not enabled or M.background or owner.ai_request or options.get("critter_ai_day")==day
+        or owner.ai_retry_at and os.time()<owner.ai_retry_at)then return false end
+    local readable,context,ui=pcall(M.context,owner)
     if not readable or not context or not context.source_id or not context.stable_id then
         if not passive then return not not fallback(owner,readable and context or nil,kind)end
         return false
     end
-    local key=table.concat({context.source_id or "",context.stable_id or "",context.chapter_idx or "",context.page or "",context.percent or ""},"|")
-    local queue=M.cache[key]
+    local key=contextKey(context)
+    local queue=enabled and M.cache[key] or nil
     local function take(batch,topic)
         if not batch then return end
         if topic=="reading"then
@@ -169,11 +196,11 @@ function M.request(owner,_force,passive,kind)
     end
     local data=not passive and take(queue,kind)
     if data then
-        queue.previous=data.opener
         if not M.show(owner,data)then
             if kind=="reading"then queue.next=queue.next-1 else table.insert(queue[kind],1,data)end
             return false
         end
+        queue.previous=data.opener
         return true
     end
     local available,AI
@@ -183,7 +210,7 @@ function M.request(owner,_force,passive,kind)
         configured,on=pcall(AI.isConfigured)
     end
     local Network=package.loaded["ui/network/manager"]
-    if not configured or not on or Network and (Network.is_wifi_on==false
+    if not configured or not on or Network and (Network.is_wifi_on==false or Network.is_connected==false
         or passive and Network.isConnected and not Network:isConnected()) then
         if not passive then return not not fallback(owner,context,kind)end
         return false
@@ -196,8 +223,6 @@ function M.request(owner,_force,passive,kind)
         end
         return false
     end
-    local day=os.date("%Y-%m-%d")
-    if passive and (M.background or options.get("critter_ai_day")==day) then return false end
     if owner.ai_retry_at and os.time()<owner.ai_retry_at then
         if not passive then return not not fallback(owner,context,kind)end
         return false
@@ -206,11 +231,6 @@ function M.request(owner,_force,passive,kind)
     if request.show then notice(_("正在准备这本书的问题…"))end
     owner.ai_request=request
     if passive then M.background=request end
-    local idx=tonumber(context.chapter_idx)
-    if idx and idx>1 and type(AI.priorSummaries)=="function"then
-        local ok,summary=pcall(AI.priorSummaries,{source_id=context.source_id,stable_id=context.stable_id},idx,2)
-        if ok then context.recap=cut(summary,1050)end
-    end
     local function complete(raw)
         if owner.ai_request~=request then return end
         owner.ai_request=nil
@@ -267,15 +287,31 @@ function M.request(owner,_force,passive,kind)
             else fallback(owner,context,request.kind)end
         end
     end
-    local ok,handle=pcall(function()
-        return AI.jsonExtract(M.prompt(context,owner.facts or{},queue and queue.previous),
-            {max_tokens=2400,localize=true,connect_timeout=5},complete)
-    end)
-    if not ok then complete();return false end
-    if owner.ai_request==request then
-        if not handle then complete();return false end
+    local UI=require("ui/uimanager")
+    local defer=UI.tickAfterNext or UI.nextTick
+    defer(UI,function()
+        if owner.ai_request~=request then return end
+        local ok,handle=pcall(function()
+            if ui then
+                local live,reader=M.context(owner)
+                if reader~=ui or not live or not live.source_id or not live.stable_id or contextKey(live)~=key then
+                    M.cancel(owner,request)
+                    return
+                end
+                readText(ui,context)
+            end
+            local idx=tonumber(context.chapter_idx)
+            if idx and idx>1 and type(AI.priorSummaries)=="function"then
+                local readable,summary=pcall(AI.priorSummaries,{source_id=context.source_id,stable_id=context.stable_id},idx,2)
+                if readable then context.recap=cut(summary,1050)end
+            end
+            return AI.jsonExtract(M.prompt(context,owner.facts or{},queue and queue.previous),
+                {max_tokens=2400,localize=true,connect_timeout=5},complete)
+        end)
+        if owner.ai_request~=request then return end
+        if not ok or not handle then complete();return end
         request.handle=handle
-    end
+    end)
     return true
 end
 return M

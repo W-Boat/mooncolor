@@ -60,7 +60,8 @@ function Assets.ensureUserDir()
 end
 
 -- Readable name of a critter id: "my_dog" -> "My dog".
-local function displayName(id)
+function Assets.name(id)
+    if type(id)~="string"then return ""end
     local name = id:gsub("[_%-]+", " ")
     return (name:gsub("^%l", string.upper))
 end
@@ -92,12 +93,12 @@ local function scan(root, by_id)
             if mode == "directory" then
                 local neutral = findImage(path, "neutral")
                 if neutral then
-                    by_id[name] = { id = name, name = displayName(name), dir = path, files = { neutral = neutral } }
+                    by_id[name] = { id = name, name = Assets.name(name), dir = path, files = { neutral = neutral } }
                 end
             elseif mode == "file" then
                 local stem, ext = name:match("^(.+)%.(%w+)$")
                 if stem and IMAGE_EXT_SET[ext:lower()] then
-                    by_id[stem] = { id = stem, name = displayName(stem), files = { neutral = path } }
+                    by_id[stem] = { id = stem, name = Assets.name(stem), files = { neutral = path } }
                 end
             end
         end
@@ -112,7 +113,7 @@ local function scanDecor(dir, by_id, anchor)
         local path = dir .. "/" .. name
         local stem, ext = name:match("^([^.].*)%.(%w+)$")
         if stem and IMAGE_EXT_SET[ext:lower()] and lfs.attributes(path, "mode") == "file" then
-            by_id[stem] = { id = stem, name = displayName(stem), path = path, anchor = anchor }
+            by_id[stem] = { id = stem, name = Assets.name(stem), path = path, anchor = anchor }
         elseif anchor == DEFAULT_ANCHOR and ANCHOR_DIRS[name] then
             scanDecor(path, by_id, name)
         end

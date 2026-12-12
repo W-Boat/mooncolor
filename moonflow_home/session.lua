@@ -30,16 +30,29 @@ function M.open(ui)
     local now=os.time();M.current={at=now,paused=0,status=summary(ui),title=title(ui),ui=ui}
     local Session=package.loaded["reader.session"]
     M.current.snapshot=Session and Session.current()
-    M.current.identity=M.current.snapshot and M.current.snapshot.identity or identity(ui)
+    -- Moon has already resolved the path in ReaderReady, including misses for
+    -- books opened outside its library. Only older hosts need a separate lookup.
+    if Session then
+        local snapshot=M.current.snapshot
+        if snapshot and (not snapshot.ui or snapshot.ui==ui)then
+            M.current.identity=snapshot.identity
+        else
+            M.current.snapshot=nil
+        end
+    else
+        M.current.identity=identity(ui)
+    end
     local id=M.current.identity
     if id and id.book then
         M.current.title=id.book.title or M.current.title
         if id.book.read_state==1 then M.current.status="complete"end
     end
-    local Challenge=require("moonflow_home.vendor.challenge")
-    local state=Challenge.read(now)
-    local next=Challenge.sessionStarted(state,now)
-    if next and next~=state then Challenge.write(next)end
+    require("moonflow_home.store").afterPaint(function()
+        local Challenge=require("moonflow_home.vendor.challenge")
+        local state=Challenge.read(now)
+        local next=Challenge.sessionStarted(state,now)
+        if next and next~=state then Challenge.write(next)end
+    end)
 end
 function M.pause()
     if M.current and not M.current.pause_at then M.current.pause_at=os.time()end
@@ -56,7 +69,7 @@ function M.close(ui)
     if not session then return end
     if require("moonflow_home.options").get("critter_ai")then require("moonflow_home.reading_ai").capture(ui or session.ui,session.snapshot)end
     if session.pause_at then session.paused=session.paused+os.time()-session.pause_at end
-    require("moonflow_home.store").transaction(function()
+    require("moonflow_home.store").afterPaint(function()
         local R=require("moonflow_home.vendor.reactions")
         local status=summary(ui or session.ui)
         local id=session.identity

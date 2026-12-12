@@ -148,10 +148,9 @@ local function make(file,title)
         return info
     end
     local info=bookInfo()
-    local max_title=Text.box("title","国\n国",width,{max_lines=compact and 1 or 2,bg=bg})
-    local info_height=math.max(info:getSize().h,
-        max_title:getSize().h+info[2]:getSize().h+info[3]:getSize().h)
-    max_title:free()
+    local title_box=info[1]
+    local title_height=(compact and 1 or 2)*title_box:getLineHeight()+(title_box.line_glyph_extra_height or 0)
+    local info_height=math.max(info:getSize().h,title_height+info[2]:getSize().h+info[3]:getSize().h)
     local info_slot=Center:new{dimen=Geom:new{w=width,h=info_height},info}
     local info_paint=info_slot.paintTo
     function info_slot:paintTo(bb,x,y)

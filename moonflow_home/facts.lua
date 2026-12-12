@@ -51,6 +51,10 @@ function M.cached(ctx,allow_stale_book)
     local entry=entryFor(ctx)
     return entry and (allow_stale_book or not entry.book_stale) and entry.facts or nil
 end
+function M.cachedBook(ctx)
+    local entry=entryFor(ctx)
+    if entry and not entry.book_stale and entry.book_loaded then return entry.book,true end
+end
 local function read(ctx,alive,callback)
     local UI=require("ui/uimanager")
     local defer=UI.tickAfterNext or UI.nextTick
@@ -59,13 +63,14 @@ local function read(ctx,alive,callback)
     local function readBook(facts)
         tick(function()
             local readable,book=pcall(function()
-                return require("moonflow_home.vendor.book").current(os.time(),ctx)
+                local current=require("moonflow_home.library").current(ctx)
+                facts.book=require("moonflow_home.vendor.book").fromBook(current,os.time())
+                return current
             end)
-            if readable then facts.book=book end
             facts.stats_fresh=true
             local count=0;for _ in pairs(M.cache)do count=count+1 end
             if not M.cache[source_key]and count>=4 then M.cache={}end
-            M.cache[source_key]={day=os.date("%Y-%m-%d"),facts=facts}
+            M.cache[source_key]={day=os.date("%Y-%m-%d"),facts=facts,book=readable and book or nil,book_loaded=readable}
             callback(facts)
         end)
     end

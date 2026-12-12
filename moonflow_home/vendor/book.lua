@@ -3,8 +3,6 @@
 -- The book the Critter module talks about: the one read last, when it is
 -- started and not finished.
 
-local lfs = require("libs/libkoreader-lfs")
-
 local Book = {}
 
 local DAY_SECS = 24 * 3600
@@ -22,9 +20,8 @@ function Book.facts(title, fraction, last_read, now)
     }
 end
 
---- Facts (see Book.facts) of the book read last, nil when there is none.
-function Book.current(now,ctx)
-    local book=require("moonflow_home.library").current(ctx)
+--- Facts of an already resolved Moon book, nil when there is none.
+function Book.fromBook(book,now)
     if not book or book.read_state==1 then return nil end
     return Book.facts(book.title or book.stable_id,(book.percent or 0)/100,book.read_at or now,now)
 end

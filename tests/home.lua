@@ -118,7 +118,7 @@ check("ground-shadow-uses-opaque-foot-and-caches-cropped-sprite",function()
     for y=0,6 do
         for x=3,4 do bytes[y*32+x*4+3]=255 end
     end
-    local cropped,freed=0,0
+    local decoded,cropped,freed=0,0,0
     local function bitmap(w,h)
         return {data=bytes,stride=32,getWidth=function()return w end,getHeight=function()return h end,
             getType=function()return 5 end,free=function()freed=freed+1 end,
@@ -130,13 +130,18 @@ check("ground-shadow-uses-opaque-foot-and-caches-cropped-sprite",function()
         bb.blitFrom=function()cropped=cropped+1 end
         return bb
     end
-    package.loaded["ui/renderimage"]={renderImageFile=function()return bitmap(8,10)end}
+    package.loaded["ui/renderimage"]={renderImageFile=function()decoded=decoded+1;return bitmap(8,10)end}
     local sprite=Sprite.file("footprint-fixture.png",16,20,nil,true)
     assert(sprite:getSize().h==16 and sprite[1]:getSize().h==14)
     assert(#sprite.shadow==3 and #Kit.canvas().ops==0)
     assert(sprite.shadow[2].x==2 and sprite.shadow[2].w==12)
     sprite:paintTo(Kit.canvas(),0,0)
-    assert(Sprite.file("footprint-fixture.png",16,20,nil,true):getSize().h==16 and cropped==1 and freed==2)
+    assert(Sprite.file("footprint-fixture.png",16,20,nil,true):getSize().h==16)
+    assert(Sprite.file("footprint-fixture.png",24,30,nil,true):getSize().h==24)
+    assert(Sprite.file("footprint-fixture.png",8,10,nil,true):getSize().h==8)
+    assert(decoded==1 and cropped==1 and freed==1)
+    Sprite.clear()
+    assert(Sprite.file("footprint-fixture.png",16,20,nil,true):getSize().h==16 and decoded==2)
     package.loaded["ui/renderimage"],BB.new,BB.TYPE_BBRGB32=render,new,kind
     Sprite.clear()
 end)

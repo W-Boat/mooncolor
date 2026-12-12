@@ -111,6 +111,8 @@ check("network event preloads one Moon AI topic batch without showing a dialog",
     assert(count==request_count)
     connected=true
     main:onNetworkConnected();queued()
+    assert(request_count==count)
+    queued()
     assert(request_count==count+1 and not Window.current)
     main:onNetworkConnected();queued()
     assert(request_count==count+1)
@@ -119,6 +121,56 @@ check("network event preloads one Moon AI topic batch without showing a dialog",
     O.set("critter_ai",false);O.set("critter_ai_auto",false);O.set("critter_ai_day","")
     Companion.live[critter]=nil
     UI.nextTick,package.loaded[network]=tick,old
+end)
+check("reader AI skips text extraction for cached, offline and cancelled questions",function()
+    local UI=require("ui/uimanager")
+    local old_defer=UI.tickAfterNext
+    local new_context=package.loaded["reader.context"]
+    local old_visible,old_prior=new_context.visibleText,new_context.priorText
+    local old_reader,old_session=package.loaded["apps/reader/readerui"],package.loaded["reader.session"]
+    local reader={document={},view={view_mode="scroll"},rolling={current_pos=100}}
+    snapshot.ui=reader
+    package.loaded["apps/reader/readerui"]={instance=reader}
+    package.loaded["reader.session"]={current=function()return snapshot end}
+    local queued,reads=nil,0
+    UI.tickAfterNext=function(_,fn)queued=fn end
+    new_context.visibleText=function(...)reads=reads+1;return old_visible(...)end
+    new_context.priorText=function(...)reads=reads+1;return old_prior(...)end
+    local pet=require("moonflow_home.critter"):new{panel=true}
+    pet:build({}, {width=600,height=220});pet.active=true
+    pet.slot:paintTo(Kit.canvas(),0,100)
+    local previous_cache,previous_order=Reading.cache,Reading.order
+    Reading.cache,Reading.order={},{}
+    O.set("critter_ai",true)
+    local count=request_count
+    assert(Reading.request(pet,true) and queued and reads==0 and request_count==count)
+    Reading.cancel(pet);queued();assert(reads==0 and request_count==count)
+    assert(Reading.request(pet,true))
+    reader.rolling.current_pos=110
+    queued();assert(reads==0 and request_count==count and not pet.ai_request)
+    assert(Reading.request(pet,true));queued()
+    assert(reads==2 and request_count==count+1)
+    local followup={opener="有没有注意到另一处细节？",options=payload.options}
+    pending({questions={payload,followup}})
+    assert(Window.current);Window.close()
+    assert(Reading.request(pet,true) and Window.current and reads==2 and request_count==count+1)
+    Window.close()
+    Reading.capture(reader,snapshot)
+    assert(reads==2)
+    reader.rolling.current_pos=120
+    configured=false
+    assert(Reading.request(pet,true) and Window.current and reads==2 and request_count==count+1)
+    Window.close()
+    configured=true
+    assert(Reading.request(pet,true));queued()
+    assert(reads==4 and request_count==count+2)
+    Reading.cancel(pet);pet:destroy()
+    O.set("critter_ai",false)
+    Reading.cache,Reading.order=previous_cache,previous_order
+    UI.tickAfterNext=old_defer
+    new_context.visibleText,new_context.priorText=old_visible,old_prior
+    package.loaded["apps/reader/readerui"],package.loaded["reader.session"]=old_reader,old_session
+    snapshot.ui=nil
 end)
 check("anchored-original-popup-keeps-critter-and-bubble-coordinates",function()
     local theme=require("ui.themes")

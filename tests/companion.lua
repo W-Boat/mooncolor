@@ -233,21 +233,32 @@ check("native-settings-callbacks-fonts-goals-and-validation",function()
     local Row=require("ui.themes.widgets.row");local widget=Row.widget
     local Sheet=require("ui.themes.widgets.sheet");local new=Sheet.new
     local Input=require("ui.themes.widgets.input");local inputNew=Input.new
+    local List=require("ui.themes.widgets.list");local listNew=List.new
     local shown,input,spin;Row.widget=function(opts)return opts end
     local Spin=require("ui.themes.widgets.spin")
     local spinNew=Spin.new
     Spin.new=function(_,opts)spin=opts;return {show=function()end}end
     local choice=Row.choice
+    local function captureList(opts)
+        shown={items={}}
+        for i,item in ipairs(opts.items)do shown.items[i]={callback=function()opts.on_select(item.value)end}end
+    end
     Row.choice=function(opts)opts.callback=function()
-        shown={items={}};for i,item in ipairs(opts.items)do shown.items[i]={callback=function()opts.on_select(item.value)end}end
+        captureList(opts)
     end;return opts end
+    List.new=function(_,opts)captureList(opts);return {show=function()end}end
     Sheet.new=function(_,opts)shown=opts;return {show=function()end}end
     Input.new=function(_,opts)input=opts;return {show=function()end}end
     local rows={};local changed=0
+    local list=Assets.list
+    local scans=0
+    Assets.list=function()scans=scans+1;return list()end
     for _,section in ipairs(require("moonflow_home.menu").sections(nil,function()changed=changed+1 end))do
         for _,make in ipairs(section.rows)do local row=make(600);if row.title then rows[row.title]=row end end
     end
-    rows["角色"].callback();assert(#shown.items>=10)
+    assert(scans==0)
+    rows["角色"].callback();assert(#shown.items>=10 and scans==1)
+    Assets.list=list
     for _,item in ipairs(shown.items)do item.callback()end
     rows["气泡样式"].callback();shown.items[2].callback();assert(Settings.bubbleStyle()=="smooth")
     rows["你的称呼"].callback();assert(input.validate("小读者")and not input.validate(string.rep("字",21)));input.callback("小读者")
@@ -282,7 +293,7 @@ check("native-settings-callbacks-fonts-goals-and-validation",function()
     assert(O.get("critter_goal")==25 and O.get("critter_annual_goal")==20)
     rows["重新扫描素材"].callback();rows["素材、台词与引言目录"].callback();assert(shown.title=="自定义素材")
     assert(changed>20)
-    Sheet.new=new;Input.new=inputNew;Row.widget=widget;Row.choice=choice;Spin.new=spinNew
+    Sheet.new=new;Input.new=inputNew;Row.widget=widget;Row.choice=choice;Spin.new=spinNew;List.new=listNew
     for _,cat in ipairs(Phrases.CATEGORIES)do Settings.setCategory(cat.id,true)end
     Settings.setPick("suey");O.set("critter_scale",100);O.set("critter_font","pixel")
 end)
@@ -400,6 +411,23 @@ check("session-close-reads-moon-title-pauses-sleep-and-credits-deadline",functio
     assert(not Session.current)
     os.time=clock;Companion.live=companion
 end)
+check("native reader session reuses resolved book identity and library misses",function()
+    local Session=require("moonflow_home.session")
+    local old_session,old_store=package.loaded["reader.session"],package.loaded["book.store"]
+    local ui={document={file="/outside.epub"},doc_props={title="本地书"}}
+    local snapshot
+    package.loaded["reader.session"]={current=function()return snapshot end}
+    package.loaded["book.store"]={identityFor=function()error("duplicate native identity lookup")end}
+    local companion=Companion.live;Companion.live={[{}]=true}
+    Session.open(ui)
+    assert(not Session.current.identity and Session.current.title=="本地书")
+    snapshot={ui=ui,identity={source_id="local",stable_id="book",book={title="月读书名"}}}
+    Session.open(ui)
+    assert(Session.current.identity==snapshot.identity and Session.current.title=="月读书名")
+    Session.current=nil
+    Companion.live=companion
+    package.loaded["reader.session"],package.loaded["book.store"]=old_session,old_store
+end)
 check("concurrent-home-facts-are-coalesced-without-idle-jobs",function()
     local UI=require("ui/uimanager");local nextTick=UI.nextTick;local queue={}
     UI.nextTick=function(_,fn)queue[#queue+1]=fn end
@@ -465,10 +493,11 @@ check("shelf change refreshes the book without running the reading stats query a
     local ctx={source={id="local"}}
     local current=Catalog.recentShelf
     local daily=Stats.dailyBySource
-    local title,daily_calls="上次阅读",0
+    local title,daily_calls,shelf_calls="上次阅读",0,0
     Stats.dailyBySource=function()daily_calls=daily_calls+1;return {{ymd=day,seconds=600}}end
     Catalog.recentShelf=function(_,limit)
         assert(limit==4)
+        shelf_calls=shelf_calls+1
         return {title=title,percent=23},{}
     end
     Facts.invalidate()
@@ -478,8 +507,12 @@ check("shelf change refreshes the book without running the reading stats query a
         return result
     end
     assert(load().book.title==title and daily_calls==1)
+    local Library=require("moonflow_home.library")
+    for _index=1,10 do assert(Library.current(ctx,true).title==title)end
+    assert(shelf_calls==1)
     title="这次阅读";Facts.invalidate(ctx,true)
     assert(load().book.title==title and daily_calls==1)
+    assert(Library.current(ctx,true).title==title and shelf_calls==2)
     Facts.invalidate();Stats.dailyBySource,Catalog.recentShelf=daily,current
 end)
 check("color-rectangles-use-rgb-method-and-pixel-font-is-registered",function()
